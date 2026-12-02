@@ -71,8 +71,8 @@ Any text the model reads that came from outside (support tickets, notes, payment
 
 ## Severity
 
-- **Critical:** a stranger can get a secret, run up unbounded cost, send something, or change data others see. Fix before sharing the link.
-- **High:** model outputs can be steered by record text, or a real-data leak pattern exists. Fix before the next demo or release.
+- **Critical:** anyone on the internet can, without signing in, get a secret or private data, run up unbounded cost, send something, or change records others see (including through an exposed debug or admin endpoint). Fix before sharing the link.
+- **High:** needs one more condition: a signed-in user, a crafted input that reaches a model or a reviewer, a missing rate limit that only multiplies a cost, or a real-data leak pattern. Fix before the next demo or release.
 - **Medium:** a defence is missing but nothing is reachable today. Fix if time allows.
 - **Low:** hardening. List in one line each.
 

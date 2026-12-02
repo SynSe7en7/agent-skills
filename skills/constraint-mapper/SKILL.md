@@ -61,7 +61,7 @@ Then test the answer against the driver tree: does improving that driver actuall
 
 ### Confidence gate
 
-State the bottleneck, confidence (High / Medium / Low), what it rests on, and what front-line result would overturn it. Ask the user to confirm before writing the file.
+State the bottleneck, confidence (High / Medium / Low), what it rests on, and what front-line result would overturn it. Ask the user to confirm before writing the file. Confidence can be High only when the client has confirmed the bottleneck in their own words; without that, the most it can be is Medium.
 
 ## Output: `02-constraint-map.md`
 
@@ -102,6 +102,14 @@ Confidence: <H/M/L> because <...>. Would be overturned by <...>.
 - The driver tree is filled, the compounding math is shown, and every number is tagged.
 - One bottleneck is named, with the next constraint behind it.
 - A front-line script is ready to run, and the user has confirmed the diagnosis or stopped early.
+
+## Evidence and client-message rules
+
+- **Data shows a pattern; the owner confirms the cause.** Never write "rules out", "confirms" or "proves" about a cause until the person who runs the process has said so. Write "the data is consistent with X; ask <owner> to confirm".
+- **Fuzzy matches need their rule beside them.** A count built on fuzzy or name-based matching goes to the client only with its match rule and the exact-match count beside it ("2 on exact match, up to 43 if the name matches are right"). If you can't give both, don't give the number.
+- **Lock each metric's definition.** When you first compute a headline metric, write its definition in one line (numerator, denominator, date range, filters) and reuse that exact definition for the rest of the run and in the hand-off file.
+- **Plain words to the client.** In anything addressed to the client (a TO CLIENT block, questions to paste): no column names, file names, backticks or code; at most 3 questions, one ask each; at most 2 rounded numbers per question. Keep everything else in the briefing to the consultant.
+- **[Said] means they said it.** Use `[Said: <name>]` only for words that person used. A step you propose that they have not agreed is `[Proposed]`, even if it is close to something they said.
 
 ## Telemetry
 

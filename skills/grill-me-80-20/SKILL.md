@@ -74,6 +74,8 @@ Before writing the hand-off:
 2. Give your confidence as High / Medium / Low, with the 1-3 facts it rests on and the biggest thing that would prove it wrong.
 3. Ask the user directly: "Have we hit bedrock, or is there a level below this?" Do not finish until they confirm. If they disagree, run another round.
 
+Confidence can be High only when the client has confirmed the bedrock statement in their own words. Without that, the most it can be is Medium, and the hand-off file says `Confirmed with user: no`.
+
 Stop early only if the user says stop; then write the file with confidence marked Low and the open questions listed.
 
 ## Output: `01-root-problem.md`
@@ -119,6 +121,14 @@ Confirmed with user: yes / no (<their words>)
 - The user has confirmed bedrock, or explicitly stopped early.
 
 **Next:** if data is available, run the `data-intake-check` skill in light mode on this file's `[Said]` and `[Inferred]` claims before mapping constraints. It writes `01b-data-reality.md`, which the later discovery steps pick up.
+
+## Evidence and client-message rules
+
+- **Data shows a pattern; the owner confirms the cause.** Never write "rules out", "confirms" or "proves" about a cause until the person who runs the process has said so. Write "the data is consistent with X; ask <owner> to confirm".
+- **Fuzzy matches need their rule beside them.** A count built on fuzzy or name-based matching goes to the client only with its match rule and the exact-match count beside it ("2 on exact match, up to 43 if the name matches are right"). If you can't give both, don't give the number.
+- **Lock each metric's definition.** When you first compute a headline metric, write its definition in one line (numerator, denominator, date range, filters) and reuse that exact definition for the rest of the run and in the hand-off file.
+- **Plain words to the client.** In anything addressed to the client (a TO CLIENT block, questions to paste): no column names, file names, backticks or code; at most 3 questions, one ask each; at most 2 rounded numbers per question. Keep everything else in the briefing to the consultant.
+- **[Said] means they said it.** Use `[Said: <name>]` only for words that person used. A step you propose that they have not agreed is `[Proposed]`, even if it is close to something they said.
 
 ## Telemetry
 

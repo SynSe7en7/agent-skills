@@ -102,6 +102,14 @@ Widen autonomy when: <...> | Roll back when: <...>
 - Exactly one process is specified, with trigger, start, end and tool boundary.
 - The risk table is scored with stated bases, and the rollout uses explicit rules plus measurable verification.
 
+## Evidence and client-message rules
+
+- **Data shows a pattern; the owner confirms the cause.** Never write "rules out", "confirms" or "proves" about a cause until the person who runs the process has said so. Write "the data is consistent with X; ask <owner> to confirm".
+- **Fuzzy matches need their rule beside them.** A count built on fuzzy or name-based matching goes to the client only with its match rule and the exact-match count beside it ("2 on exact match, up to 43 if the name matches are right"). If you can't give both, don't give the number.
+- **Lock each metric's definition.** When you first compute a headline metric, write its definition in one line (numerator, denominator, date range, filters) and reuse that exact definition for the rest of the run and in the hand-off file.
+- **Plain words to the client.** In anything addressed to the client (a TO CLIENT block, questions to paste): no column names, file names, backticks or code; at most 3 questions, one ask each; at most 2 rounded numbers per question. Keep everything else in the briefing to the consultant.
+- **[Said] means they said it.** Use `[Said: <name>]` only for words that person used. A step you propose that they have not agreed is `[Proposed]`, even if it is close to something they said.
+
 ## Telemetry
 
 At the end of each use, append one run record to `.skill-runs/runs.jsonl` at the repo or working-folder root (create it if missing; skip with a one-line note if nothing is writable): skill name, run id, start and end time, outcome (`ok`, `blocked`, `handed_off`, `failed` or `aborted`), the gate with its result (steps cut, kept and asked of the owner, whether AI survived the gate or was added for another reason), open questions passed to a person, and output paths. Add model, session, tokens and cost only when the runner reports them, marking where they came from; otherwise leave them `null`. Never estimate them. If a dev board with a `skill_runs` collection exists, write the same record there too. Logging never blocks or changes the work.

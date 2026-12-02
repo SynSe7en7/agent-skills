@@ -45,6 +45,7 @@ keys/               # answer keys: git-ignored, outside the tool's reach
 runs/<run-id>/      # inputs, outputs, scores for each run
 ```
 
+- **Data prep before scoring.** Count and handle (exclude or label) the data-quality items `data-intake-check` found, by name: duplicate keys in the real data (not only planted ones), negative or reversal quantities, and orphan rows. List each with its count in the results file, even when it is zero.
 - Fix random seeds and record the tool version, model names, prompt version and data version in each run folder.
 - Run at least a few seeds or slices, so a result is not one lucky draw. Report the spread, not just the best run.
 
