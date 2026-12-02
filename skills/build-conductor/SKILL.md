@@ -99,7 +99,7 @@ The conductor is the session running this skill: it writes the plan, hands out t
 "conductor": {"model": "<top-tier model id>", "vendor": "<vendor>", "options": ["<top-tier model A>", "<top-tier model B>"]}
 ```
 
-Example (one setup, not a requirement): `"options": ["gemini-4-neon-high", "Mythos 5.2"]`, with the standard builder one tier down and the reviewer from a third vendor.
+Example (one setup, not a requirement): `"options": ["<top model from vendor A>", "<top model from vendor B>"]`, with the standard builder one tier down and the reviewer from a third vendor.
 
 - **Vendor rotation.** Give every role and the conductor a `vendor`. The plan's reviewer must come from a different vendor than the conductor (who wrote the plan), and a ticket's reviewer from a different vendor than its builder. `plan-review` defaults the author to `conductor.model`; both review commands refuse a same-vendor reviewer. `preflight` flags a review role that shares a vendor with the conductor or the builder.
 - **Limit:** the script records the conductor model you declare; it can't check which model the session is actually running. Set it to the truth, and `finish` writes it in the run record.
