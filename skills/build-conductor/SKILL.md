@@ -50,6 +50,15 @@ Everything else is the agent's call: order of work, who does what, libraries, st
 | Quality skills (`output-check`, `evidence-harness`, `usable-by-design` review mode, `adversarial-reviewer`, `security-reviewer`, `data-intake-check`) | Runs them as QA gates | Lists each missing gate as skipped |
 | Several models | Conducts on a top-tier model, routes work to the role that fits, reviews from another vendor | Runs every role on the current session's model and says so |
 
+## Fast mode (for a build measured in hours)
+
+Set `"mode": "fast"` in `build/conductor.json` when the whole job has a few hours, not days. What changes:
+- **One plan-review round.** The cross-vendor review still runs once; sign-off is allowed with its open points listed (the ledger records them as accepted). Override with `max_plan_reviews`.
+- **No per-ticket reviews.** High-risk tickets finish when their done-test passes; the launcher logs each skipped review as a decision, and the final cross-model review in QA covers them.
+- **No board.** Leave `board.url` empty; the ledger and `status` are enough. Skip `sweep` and `board-batch`.
+- **Unchanged:** sign-off before build, the launcher's hard limits and fallbacks, done-tests, the output check in done-tests for anything that shows facts, waiting for a person on anything customer-facing or irreversible, and one QA round with fixes.
+Plan for few, large tickets (one per working slice of the tool), each with a strong done-test.
+
 ## Setup (once per build)
 
 1. **The script.** `conductor.py` (Python 3.9+, standard library only) ships beside this file. Copy it into the project at `tools/conductor/conductor.py`. If no copy is beside this file, ask the user for it; never rewrite it from memory. Run `python conductor.py -h` for the commands.

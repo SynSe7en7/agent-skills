@@ -329,8 +329,8 @@ def cmd_plan_review(s, a):
     """Record one adversarial review round of the plan. Reviewer must not be the plan's author model."""
     led, cfg = s.ledger(), s.cfg()
     rounds = led.setdefault("plan_reviews", [])
-    if len(rounds) >= cfg.get("max_plan_reviews", 3):
-        raise Refused("three review rounds done; take the open points to the person with the plan")
+    if len(rounds) >= max_plan_reviews(cfg):
+        raise Refused(f"{max_plan_reviews(cfg)} review round(s) done; take the open points to the person with the plan")
     a.author_model = a.author_model or (cfg.get("conductor") or {}).get("model")
     if not a.author_model:
         raise Refused("name the plan's author model (--author-model) or set conductor.model in conductor.json")
@@ -343,7 +343,7 @@ def cmd_plan_review(s, a):
     s.save(led, {"type": "plan-review", "round": len(rounds), "blockers": blockers})
     if blockers == 0:
         print(f"round {len(rounds)}: no blockers; the plan can go to the person for sign-off")
-    elif len(rounds) >= cfg.get("max_plan_reviews", 3):
+    elif len(rounds) >= max_plan_reviews(cfg):
         print(f"round {len(rounds)}: {blockers} blocker(s) still open after the last round; take them to the person with the plan")
     else:
         print(f"round {len(rounds)}: {blockers} blocker(s); revise the plan (`plan` again) and review again")
@@ -354,10 +354,10 @@ def cmd_signoff(s, a):
     rounds = led.get("plan_reviews", [])
     if not rounds:
         raise Refused("the plan needs at least one adversarial review round (`plan-review`) before sign-off")
-    if rounds[-1]["blockers"] and len(rounds) < cfg.get("max_plan_reviews", 3):
+    if rounds[-1]["blockers"] and len(rounds) < max_plan_reviews(cfg):
         raise Refused(f"the last review left {rounds[-1]['blockers']} blocker(s); revise and review again first")
     unreviewed = rounds[-1].get("plan_sha") != led.get("plan_sha")
-    if unreviewed and len(rounds) < cfg.get("max_plan_reviews", 3):
+    if unreviewed and len(rounds) < max_plan_reviews(cfg):
         raise Refused("the plan changed after its last review; review the revised plan first")
     led.update(signoff={"by": a.person, "where": a.where, "at": now(),
                         "open_blockers_accepted": rounds[-1]["blockers"],
@@ -472,6 +472,15 @@ def cmd_call(s, a):
     sys.exit(0 if outcome == "ok" else 3)
 
 
+def fast(cfg):
+    """Fast mode: one plan-review round, no per-ticket reviews (the final cross-model review still runs as a QA gate)."""
+    return cfg.get("mode") == "fast"
+
+
+def max_plan_reviews(cfg):
+    return cfg.get("max_plan_reviews", 1 if fast(cfg) else 3)
+
+
 def at_quota_floor(led, name, role):
     """The last reported quota headroom for this role if it is at or below the role's floor, else None."""
     floor = role.get("quota_floor")
@@ -518,7 +527,11 @@ def cmd_done(s, a):
     t["last_check"] = {"ok": ok, "at": now(), "evidence": tail}
     n = cfg.get("max_done_test_failures", 3)
     msg = ""
-    if ok and t.get("risk") == "high" and not (t.get("review") and t["review"]["blockers"] == 0):
+    if ok and t.get("risk") == "high" and fast(cfg) and not t.get("review"):
+        led["decisions"].append({"ticket": a.id, "choice": "fast mode: per-ticket review skipped; the final review covers it",
+                                 "why": "mode=fast in conductor.json", "undo": "set mode to standard and run `review`",
+                                 "by": "launcher", "at": now(), "overturned": None})
+    if ok and t.get("risk") == "high" and not fast(cfg) and not (t.get("review") and t["review"]["blockers"] == 0):
         t.update(state="review", fails=0)
         msg = " -> tests pass; high risk, so one review by a different model is next (`review`)"
     elif ok:

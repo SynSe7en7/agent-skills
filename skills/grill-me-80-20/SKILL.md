@@ -31,6 +31,10 @@ Pick from context, or ask once if unclear.
 
 In both modes, after each answer set, give a 3-5 line read-back: what you now believe, its tag, and what is still unknown.
 
+## Short form (when the whole job has hours, not weeks)
+
+Say "short form". Run Round 0 and one drill-down round (Round 1, going straight to the 4% if the answers allow), then the confidence gate. Keep every operating and evidence rule. Write `01-root-problem.md` with only the surface symptom, the bedrock statement, its confidence and the open questions. Aim for two or three message rounds in total. A short-form file says `Form: short` so later readers know the drill-down was cut.
+
 ## Inputs
 
 - The surface problem in the user's words (required).

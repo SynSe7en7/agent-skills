@@ -21,6 +21,10 @@ Design the smallest useful AI for one process, after deleting everything that sh
 - **Live mode:** walk the user through it directly.
 - **Relay mode:** each round, output the next 3-4 questions for the user to put to the process owner or front-line staff, then take the answers back in.
 
+## Short form (when the whole job has hours, not weeks)
+
+Say "short form". Map the workflow in five lines or fewer, run the 5-step gate in one pass, and write only: what was deleted, the bounded process (trigger, inputs, output, who acts on it), the top three risks, the explicit rules for what runs without a person, and the person's weekly minutes against today. Keep the gate order and every evidence rule. The file says `Form: short`.
+
 ## Inputs
 
 - The target process or bottleneck (required).
