@@ -1,16 +1,16 @@
 {
   "schema": "design-brief/1",
-  "project": "Repair night queue",
+  "project": "Repair drop-in board",
   "date": "2026-12-02",
   "version": 1,
   "builds_on": {
     "spec": {
       "path": "product-spec.json",
-      "sha256": "988aeaa94290d4593e4042ecce95de5471858be7f621e61d353c1785610beeea"
+      "sha256": "70f94e90b3b6dc4d93cdd36785ac18728650bfd856687c32dea318ad7138979a"
     },
     "architecture_handoff": {
       "path": "architecture-handoff.json",
-      "sha256": "933d8a8c66e6d555fadf3e52c9e5e44dd19e2bc7035e63db9ba4cafad1b4858c"
+      "sha256": "483440d3a61817c78d76c94c1b316cbd58eadef6f2984b523ac5ef4e56d5ad32"
     },
     "ui_spec": "05-ui-spec.md"
   },
@@ -18,11 +18,11 @@
     "who": "Volunteer fixer",
     "skill_level": "mixed repair skill, not technical with software, first visit to the page",
     "device": "own phone, weak wifi",
-    "how_many": "about 12 a night",
-    "setting": "they arrive at repair night"
+    "how_many": "about 12 a session",
+    "setting": "they arrive at the repair drop-in"
   },
   "job": "pick a job that matches their skill",
-  "ten_second_moment": "Tonight's jobs, each with its skill level first, so a volunteer can spot one at their level without scrolling.",
+  "ten_second_moment": "Today's jobs, each with its skill level first, so a volunteer can spot one at their level without scrolling.",
   "fidelity": "static",
   "design_system": null,
   "words": [
@@ -78,7 +78,7 @@
     },
     {
       "id": "S2",
-      "name": "Tonight's jobs",
+      "name": "Today's jobs",
       "kind": "output",
       "runs_on": "browser",
       "purpose": "Each open job: bike, skill tag, one-line summary, mode badge",
@@ -88,7 +88,7 @@
         "F3"
       ],
       "must_show": [
-        "Tonight's jobs",
+        "Today's jobs",
         "Beginner",
         "Some experience",
         "Expert",

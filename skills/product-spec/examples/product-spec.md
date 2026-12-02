@@ -1,4 +1,4 @@
-# Product spec: Repair night queue
+# Product spec: Repair drop-in board
 Version 1 | 2026-12-02 | Status: draft
 Builds on: architecture hand-off `architecture-handoff.json`
 
@@ -7,11 +7,11 @@ Generated from `product-spec.json`. Change the JSON and re-render; do not edit t
 **Spec check:** 0 blockers, 0 majors, 0 minors.
 
 ## Problem
-At the weekly bike-repair night, volunteers pick jobs from a paper pile; skilled fixers spend the first hour reading slips, and simple jobs wait behind hard ones.
+At the weekly bike-repair drop-in, volunteers pick jobs from a paper pile; skilled fixers spend the first hour reading slips, and simple jobs wait behind hard ones.
 - Skilled fixers spend the first hour reading slips ([Said] organiser interview)
 
 ## Solution
-One phone page listing tonight's repair requests, each with a skill tag and a one-line plain summary of the owner's fault description. ([Said] organiser)
+One phone page listing today's repair requests, each with a skill tag and a one-line plain summary of the owner's fault description. ([Said] organiser)
 
 ## Goal
 Every volunteer can pick a job matching their skill within two minutes of arriving.
@@ -19,25 +19,25 @@ Every volunteer can pick a job matching their skill within two minutes of arrivi
 ## Why this shape (simpler options weighed first)
 - rejected (no-new-system): Sort the paper slips into skill piles at the door: fails N2: slips are unreadable and the organiser has no time at the door
 - rejected (existing-or-off-the-shelf): A shared spreadsheet with a skill column: fails N1 on phones for this group and cannot summarise the fault text (N3)
-- CHOSEN (single-app): One small web page with a request form and tonight's list: lowest rung that meets every need
+- CHOSEN (single-app): One small web page with a request form and today's list: lowest rung that meets every need
 
 ## Who it is for
 | Id | Role | Opens it when | Job | Done when | Skill level | Device | How many |
 |---|---|---|---|---|---|---|---|
-| U1 | Volunteer fixer | they arrive at repair night | pick a job that matches their skill | they have a bike on the stand | mixed repair skill, not technical with software, first visit to the page | own phone, weak wifi | about 12 a night |
-| U2 | Organiser | a bike owner hands in a paper slip | enter the request | the job shows on tonight's list | comfortable with forms | phone or laptop at the door | 1 |
+| U1 | Volunteer fixer | they arrive at the repair drop-in | pick a job that matches their skill | they have a bike on the stand | mixed repair skill, not technical with software, first visit to the page | own phone, weak wifi | about 12 a session |
+| U2 | Organiser | a bike owner hands in a paper slip | enter the request | the job shows on today's list | comfortable with forms | phone or laptop at the door | 1 |
 
 ## Success measures
 | Id | Measure | Baseline | Target | How measured | Source |
 |---|---|---|---|---|---|
-| M1 | Time from arrival to a bike on the stand | unknown (organiser says about an hour for skilled fixers) | under 2 minutes for 9 of 10 volunteers | organiser times five volunteers on the first two nights | stated_by organiser (goal); baseline [Said] |
+| M1 | Time from arrival to a bike on the stand | unknown (organiser says about an hour for skilled fixers) | under 2 minutes for 9 of 10 volunteers | organiser times five volunteers on the first two sessions | stated_by organiser (goal); baseline [Said] |
 
 ## Features
 
-### F1: Tonight's list on a phone
-As a volunteer fixer I want tonight's open jobs on my phone so that I can pick one without reading the paper pile  
+### F1: Today's list on a phone
+As a volunteer fixer I want today's open jobs on my phone so that I can pick one without reading the paper pile  
 Release 1, must; covers N1  
-Need: See tonight's open requests on a phone. Without it: volunteers go back to reading the paper pile, the problem itself
+Need: See today's open requests on a phone. Without it: volunteers go back to reading the paper pile, the problem itself
 - **F1-A1** (automated) Given the five sample requests are entered, when a volunteer opens the list link on a phone at 390 px width, then all 5 jobs show, newest last, with no sideways scrolling. Check: `python3 -m pytest tests/test_list.py -q`
 
 ### F2: Skill tag per job
@@ -57,13 +57,13 @@ Need: Read a one-line plain summary of the fault. Without it: volunteers read lo
 As the organiser I want a short form for each slip so that a request is on the list within a minute  
 Release 1, must; covers N4  
 Need: Organiser enters a request in under a minute. Without it: nothing reaches the list; the tool has no data
-- **F4-A1** (manual) Given an empty list, when the organiser enters bike, first name and fault text from a sample slip, then the job shows on tonight's list within 60 seconds of starting. Check: Open the form on a phone; Start a timer and type the first sample slip; Press Add; Open the list and stop the timer when the job shows
+- **F4-A1** (manual) Given an empty list, when the organiser enters bike, first name and fault text from a sample slip, then the job shows on today's list within 60 seconds of starting. Check: Open the form on a phone; Start a timer and type the first sample slip; Press Add; Open the list and stop the timer when the job shows
 - **F4-A2** (automated) Given a fault text of 2,000 characters and an empty first name, when the form is submitted, then the empty name is refused with a message naming the field, and the long text is kept whole. Check: `python3 -m pytest tests/test_form.py -q`
 
 ## Cut list (non-goals)
 | Item | Why | Revisit when |
 |---|---|---|
-| Volunteer sign-in and job claiming | volunteers call out jobs in the room | more than 25 volunteers a night |
+| Volunteer sign-in and job claiming | volunteers call out jobs in the room | more than 25 volunteers a session |
 
 ## Who does what: code, model, person
 | Id | Decision | Done by | Why | If it fails or is unsure | Hand-off rule | Feature |
@@ -89,11 +89,11 @@ Need: Organiser enters a request in under a minute. Without it: nothing reaches 
 | Id | Kind | When | Tool does | User sees | Test |
 |---|---|---|---|---|---|
 | E1 | failure | Text model API is down or slow | show the owner's first 80 characters instead of a summary | badge: summary unavailable, showing owner's words | SUMMARY_MODE=off python3 -m pytest tests/test_summary_fallback.py -q |
-| E2 | edge | no requests entered yet tonight | shows an empty list | No jobs yet tonight. New slips appear here as the organiser adds them. | python3 -m pytest tests/test_list.py -q -k empty |
+| E2 | edge | no requests entered yet today | shows an empty list | No jobs yet today. New slips appear here as the organiser adds them. | python3 -m pytest tests/test_list.py -q -k empty |
 | E3 | edge | fault text over 2,000 characters or written in another language | summary writer gets the first 2,000 characters; the summary is asked for in English | the one-line summary as usual | python3 -m pytest tests/test_summary.py -q -k long |
 
 ## Releases
-- **Release 1:** F1, F2, F3, F4; path Request form -> Database -> Skill rules -> Tonight list. Done when: Enter the five sample slips, open the list on a phone in a clean browser and see each job with its skill tag and summary or the owner's words
+- **Release 1:** F1, F2, F3, F4; path Request form -> Database -> Skill rules -> Today list. Done when: Enter the five sample slips, open the list on a phone in a clean browser and see each job with its skill tag and summary or the owner's words
 
 ## Decisions for sign-off
 - Store owners' first names only, no phone numbers

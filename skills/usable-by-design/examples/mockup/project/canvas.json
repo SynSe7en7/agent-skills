@@ -1,16 +1,16 @@
-{"v":3,"createdOnFiles":{"v":1,"at":"2026-12-02T21:30:00Z"},"title":"Repair night queue mock-up","launch":{"view":"canvas"},"pages":[],
+{"v":3,"createdOnFiles":{"v":1,"at":"2026-12-02T21:30:00Z"},"title":"Repair drop-in board mock-up","launch":{"view":"canvas"},"pages":[],
 "boards":{
-"Main.dc.html":{"x":0,"y":0,"w":390,"h":844,"title":"S2 Tonight's jobs: normal"},
-"S2-empty.dc.html":{"x":470,"y":0,"w":390,"h":844,"title":"S2 Tonight's jobs: empty"},
-"S2-loading.dc.html":{"x":940,"y":0,"w":390,"h":844,"title":"S2 Tonight's jobs: loading"},
-"S2-error.dc.html":{"x":1410,"y":0,"w":390,"h":844,"title":"S2 Tonight's jobs: error"},
-"S2-badge-summary-unavailable-showing.dc.html":{"x":1880,"y":0,"w":390,"h":844,"title":"S2 Tonight's jobs: badge-summary-unavailable-showing"},
+"Main.dc.html":{"x":0,"y":0,"w":390,"h":844,"title":"S2 Today's jobs: normal"},
+"S2-empty.dc.html":{"x":470,"y":0,"w":390,"h":844,"title":"S2 Today's jobs: empty"},
+"S2-loading.dc.html":{"x":940,"y":0,"w":390,"h":844,"title":"S2 Today's jobs: loading"},
+"S2-error.dc.html":{"x":1410,"y":0,"w":390,"h":844,"title":"S2 Today's jobs: error"},
+"S2-badge-summary-unavailable-showing.dc.html":{"x":1880,"y":0,"w":390,"h":844,"title":"S2 Today's jobs: badge-summary-unavailable-showing"},
 "S1-normal.dc.html":{"x":0,"y":1264,"w":390,"h":844,"title":"S1 Add a job form: normal"},
 "S1-error.dc.html":{"x":470,"y":1264,"w":390,"h":844,"title":"S1 Add a job form: error"},
 "S1-done.dc.html":{"x":940,"y":1264,"w":390,"h":844,"title":"S1 Add a job form: done"}},
 "order":["Main.dc.html","S2-empty.dc.html","S2-loading.dc.html","S2-error.dc.html","S2-badge-summary-unavailable-showing.dc.html","S1-normal.dc.html","S1-error.dc.html","S1-done.dc.html"],
 "notes":{
-"t1":{"x":0,"y":-300,"text":"Tonight's jobs (volunteers, phone)","kind":"title1","maxW":2270},
+"t1":{"x":0,"y":-300,"text":"Today's jobs (volunteers, phone)","kind":"title1","maxW":2270},
 "t2":{"x":0,"y":964,"text":"Add a job (organiser)","kind":"title1","maxW":1330},
 "n1":{"x":2350,"y":0,"w":360,"text":"Design decisions\n\n1. Skill level leads each job card, as a word, so a volunteer scans one column. Levels differ in fill lightness, not colour alone.\n2. One screen for volunteers, one form for the organiser. No sign-in, no claiming: jobs are agreed out loud in the room.\n3. When the summary is not available, the card shows the owner's words with a badge saying so.\n4. The rule behind each skill tag is one line under the tag.","fill":"gray"}},
 "designSystems":[]}

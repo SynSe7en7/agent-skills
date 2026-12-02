@@ -7,7 +7,7 @@
       "source": "discovery notes (made-up example)"
     },
     "solution": {
-      "summary": "A phone-friendly morning list of plots that need water, with the reason and a short summary of gardeners' comments.",
+      "summary": "A phone-friendly daily list of plots that need water, with the reason and a short summary of gardeners' comments.",
       "source": "decision brief (made-up example)"
     },
     "stack": {
@@ -22,7 +22,7 @@
       }
     }
   },
-  "goal": "Each morning, show community-garden volunteers which plots need water today, with a two-line note summarising gardeners' free-text log comments.",
+  "goal": "Each day, show community-garden volunteers which plots need water today, with a two-line note summarising gardeners' free-text log comments.",
   "users": "About 15 volunteers on phones, no technical skill; one coordinator uploads the weekly plot list.",
   "scale": {
     "users": "15",
@@ -77,7 +77,7 @@
       "from": "constraint",
       "user_facing": false,
       "met_by": [
-        "nightly"
+        "refresh"
       ]
     }
   ],
@@ -94,12 +94,12 @@
     },
     {
       "rung": "script-or-sheet",
-      "option": "A script that emails the list each morning",
+      "option": "A script that emails the list on a schedule",
       "rejected_because": "meets N1 to N3, but volunteers do not share email reliably and the coordinator cannot upload (N4) without the builder"
     },
     {
       "rung": "single-app",
-      "option": "One small web app with one database and a morning job",
+      "option": "One small web app with one database and a scheduled refresh",
       "chosen": true,
       "why": "lowest rung that meets every need"
     }
@@ -174,8 +174,8 @@
       "without_it": "the host keeps no files, so uploads and results vanish between requests"
     },
     {
-      "id": "nightly",
-      "name": "Morning job",
+      "id": "refresh",
+      "name": "Scheduled refresh",
       "kind": "job",
       "runs_on": "host scheduler",
       "does": "At 6 AM recomputes results and pre-writes notes so page loads never wait on the model",
@@ -222,10 +222,10 @@
       "component": "db",
       "uses": "managed Postgres",
       "fits": "partial",
-      "note": "free tier pauses when idle; the morning job keeps it awake"
+      "note": "free tier pauses when idle; the scheduled refresh keeps it awake"
     },
     {
-      "component": "nightly",
+      "component": "refresh",
       "uses": "host scheduler",
       "fits": "partial",
       "note": "free plan may allow only daily schedules; daily is all the goal needs"
@@ -250,7 +250,7 @@
       "kind": "data"
     },
     {
-      "from": "nightly",
+      "from": "refresh",
       "to": "rules",
       "carries": "run trigger",
       "kind": "control"
@@ -403,7 +403,7 @@
       "item": "needs-water results",
       "source_of_truth": "db",
       "copies": [],
-      "lost_if": "recomputed by the morning job from the rows"
+      "lost_if": "recomputed by the scheduled refresh from the rows"
     },
     {
       "item": "saved notes",
@@ -426,7 +426,7 @@
         "limit": "timeout",
         "value": "about 10 s per request on the free plan (check current docs)",
         "fits": "yes",
-        "mitigation": "model calls run in the morning job, not in page requests",
+        "mitigation": "model calls run in the scheduled refresh, not in page requests",
         "source": "host docs, to confirm at setup"
       },
       {
@@ -454,7 +454,7 @@
         "limit": "sleep",
         "value": "free database pauses after a week idle",
         "fits": "no",
-        "mitigation": "the daily morning job keeps it active; health check page reports paused",
+        "mitigation": "the scheduled refresh keeps it active; health check page reports paused",
         "source": "database docs, to confirm at setup"
       }
     ]
@@ -489,12 +489,12 @@
   "decisions": [
     {
       "id": "D1",
-      "choice": "Precompute results and notes in a morning job",
+      "choice": "Precompute results and notes in a scheduled refresh",
       "why": "keeps page loads under the function timeout and off the model; host scheduler runs it daily",
       "would_change_if": "volunteers need same-minute updates after logging water",
       "reversal_cost": "low",
       "components": [
-        "nightly",
+        "refresh",
         "notes"
       ]
     },

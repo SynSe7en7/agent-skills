@@ -1,14 +1,14 @@
-# Design brief: Repair night queue
+# Design brief: Repair drop-in board
 Brief version 1 | 2026-12-02 | from the product spec and the architecture hand-off
 
 Mock up the screens below. Design the simplest thing that lets this audience do the job: the fewest screens and controls, nothing outside this list. Use only the words and sample content given; where a fact is missing, write a [PLACEHOLDER] in brackets, never an invented number or name.
 
 ## Who uses it
-Volunteer fixer. Skill level: mixed repair skill, not technical with software, first visit to the page. Device: own phone, weak wifi. How many: about 12 a night. They open it when: they arrive at repair night.
+Volunteer fixer. Skill level: mixed repair skill, not technical with software, first visit to the page. Device: own phone, weak wifi. How many: about 12 a session. They open it when: they arrive at the repair drop-in.
 
 **Their job:** pick a job that matches their skill
 
-**The ten-second moment:** Tonight's jobs, each with its skill level first, so a volunteer can spot one at their level without scrolling.
+**The ten-second moment:** Today's jobs, each with its skill level first, so a volunteer can spot one at their level without scrolling.
 
 **Fidelity:** static (separate artboards; no working controls needed)
 **Design system:** none named: a plain, readable look with high contrast
@@ -31,9 +31,9 @@ The only actions: Add job
 - `S1-error`: A field refused: says which field and how to fix it, keeps everything already typed
 - `S1-done`: Saved: says what happens next and offers the next obvious step
 
-### S2 Tonight's jobs (output, browser)
+### S2 Today's jobs (output, browser)
 Purpose: Each open job: bike, skill tag, one-line summary, mode badge
-Must show: Tonight's jobs; Beginner; Some experience; Expert; Owner's words
+Must show: Today's jobs; Beginner; Some experience; Expert; Owner's words
 - `S2-empty`: No data yet: says what is missing and the one thing to do next
 - `S2-loading`: Work in progress: says what is happening; no blank screen
 - `S2-normal`: Realistic content from the sample, including a long name and an awkward value

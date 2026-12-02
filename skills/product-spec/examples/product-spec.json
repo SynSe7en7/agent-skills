@@ -1,18 +1,18 @@
 {
   "schema": "product-spec/1",
-  "project": "Repair night queue",
+  "project": "Repair drop-in board",
   "date": "2026-12-02",
   "version": 1,
   "status": "draft",
   "builds_on": {
     "architecture_handoff": {
       "path": "architecture-handoff.json",
-      "sha256": "933d8a8c66e6d555fadf3e52c9e5e44dd19e2bc7035e63db9ba4cafad1b4858c"
+      "sha256": "483440d3a61817c78d76c94c1b316cbd58eadef6f2984b523ac5ef4e56d5ad32"
     },
     "discovery": []
   },
   "problem": {
-    "summary": "At the weekly bike-repair night, volunteers pick jobs from a paper pile; skilled fixers spend the first hour reading slips, and simple jobs wait behind hard ones.",
+    "summary": "At the weekly bike-repair drop-in, volunteers pick jobs from a paper pile; skilled fixers spend the first hour reading slips, and simple jobs wait behind hard ones.",
     "evidence": [
       {
         "text": "Skilled fixers spend the first hour reading slips",
@@ -21,7 +21,7 @@
     ]
   },
   "solution": {
-    "summary": "One phone page listing tonight's repair requests, each with a skill tag and a one-line plain summary of the owner's fault description.",
+    "summary": "One phone page listing today's repair requests, each with a skill tag and a one-line plain summary of the owner's fault description.",
     "source": "[Said] organiser"
   },
   "goal": "Every volunteer can pick a job matching their skill within two minutes of arriving.",
@@ -39,7 +39,7 @@
       "reason": "fails N1 on phones for this group and cannot summarise the fault text (N3)"
     },
     {
-      "option": "One small web page with a request form and tonight's list",
+      "option": "One small web page with a request form and today's list",
       "rung": "single-app",
       "chosen": true,
       "reason": "lowest rung that meets every need"
@@ -49,19 +49,19 @@
     {
       "id": "U1",
       "role": "Volunteer fixer",
-      "trigger": "they arrive at repair night",
+      "trigger": "they arrive at the repair drop-in",
       "job": "pick a job that matches their skill",
       "done_when": "they have a bike on the stand",
       "skill_level": "mixed repair skill, not technical with software, first visit to the page",
       "device": "own phone, weak wifi",
-      "how_many": "about 12 a night"
+      "how_many": "about 12 a session"
     },
     {
       "id": "U2",
       "role": "Organiser",
       "trigger": "a bike owner hands in a paper slip",
       "job": "enter the request",
-      "done_when": "the job shows on tonight's list",
+      "done_when": "the job shows on today's list",
       "skill_level": "comfortable with forms",
       "device": "phone or laptop at the door",
       "how_many": "1"
@@ -73,20 +73,20 @@
       "measure": "Time from arrival to a bike on the stand",
       "baseline": "unknown (organiser says about an hour for skilled fixers)",
       "target": "under 2 minutes for 9 of 10 volunteers",
-      "how_measured": "organiser times five volunteers on the first two nights",
+      "how_measured": "organiser times five volunteers on the first two sessions",
       "source": "stated_by organiser (goal); baseline [Said]"
     }
   ],
   "features": [
     {
       "id": "F1",
-      "title": "Tonight's list on a phone",
-      "story": "As a volunteer fixer I want tonight's open jobs on my phone so that I can pick one without reading the paper pile",
+      "title": "Today's list on a phone",
+      "story": "As a volunteer fixer I want today's open jobs on my phone so that I can pick one without reading the paper pile",
       "user": "U1",
       "capabilities": [
         "N1"
       ],
-      "need": "See tonight's open requests on a phone",
+      "need": "See today's open requests on a phone",
       "if_cut": "volunteers go back to reading the paper pile, the problem itself",
       "release": 1,
       "priority": "must",
@@ -176,7 +176,7 @@
           "id": "F4-A1",
           "given": "an empty list",
           "when": "the organiser enters bike, first name and fault text from a sample slip",
-          "then": "the job shows on tonight's list within 60 seconds of starting",
+          "then": "the job shows on today's list within 60 seconds of starting",
           "kind": "manual",
           "check": "",
           "steps": [
@@ -202,7 +202,7 @@
     {
       "item": "Volunteer sign-in and job claiming",
       "why": "volunteers call out jobs in the room",
-      "revisit_when": "more than 25 volunteers a night"
+      "revisit_when": "more than 25 volunteers a session"
     }
   ],
   "data": [
@@ -285,9 +285,9 @@
     {
       "id": "E2",
       "kind": "edge",
-      "when": "no requests entered yet tonight",
+      "when": "no requests entered yet today",
       "tool_does": "shows an empty list",
-      "user_sees": "No jobs yet tonight. New slips appear here as the organiser adds them.",
+      "user_sees": "No jobs yet today. New slips appear here as the organiser adds them.",
       "test": "python3 -m pytest tests/test_list.py -q -k empty"
     },
     {
@@ -312,7 +312,7 @@
         "Request form",
         "Database",
         "Skill rules",
-        "Tonight list"
+        "Today list"
       ],
       "acceptance": "Enter the five sample slips, open the list on a phone in a clean browser and see each job with its skill tag and summary or the owner's words"
     }

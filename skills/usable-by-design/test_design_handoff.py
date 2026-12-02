@@ -41,7 +41,7 @@ class TestBrief(unittest.TestCase):
         self.assertEqual(exact, ["summary unavailable, showing owner's words"])
         self.assertNotIn("needs-a-person", [x["key"] for x in s2["states"]])  # the spec hands nothing to a person
         self.assertEqual(b["words"][0], {"on_screen": "Job", "replaces": "Request"})
-        self.assertTrue(b["ten_second_moment"].startswith("Tonight's jobs"))
+        self.assertTrue(b["ten_second_moment"].startswith("Today's jobs"))
         self.assertIn("Volunteer sign-in and job claiming", b["not_in_scope"])
         self.assertFalse(dh.lint_brief(b, dh.load(SPEC), SPEC)["ok"])  # TODOs left to fill
 
@@ -118,7 +118,7 @@ class TestMockupCheck(unittest.TestCase):
         try:
             for name in ("S2-normal", "S2-empty"):
                 with open(os.path.join(tmp, name + ".html"), "w") as f:
-                    f.write("<html><body><h1>Tonight's jobs</h1><p>Beginner Some experience Expert Owner's words</p>"
+                    f.write("<html><body><h1>Today's jobs</h1><p>Beginner Some experience Expert Owner's words</p>"
                             "<p>summary unavailable, showing owner's words</p></body></html>")
             r = dh.check_mockup(brief(), tmp)
             covered = {(c["screen"], c["state"]) for c in r["coverage"] if c["artboards"]}

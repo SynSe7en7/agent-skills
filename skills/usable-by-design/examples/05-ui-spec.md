@@ -1,11 +1,11 @@
 # 05 UI spec
-Project: Repair night queue | Date: 2026-12-02 | Form: short
+Project: Repair drop-in board | Date: 2026-12-02 | Form: short
 
 ## User and job
-A volunteer fixer opens this when they arrive at repair night to pick a job they can finish; done when a bike is on their stand.
+A volunteer fixer opens this when they arrive at the repair drop-in to pick a job they can finish; done when a bike is on their stand.
 
 ## The ten-second moment
-Tonight's jobs, each with its skill level first, so a volunteer can spot one at their level without scrolling.
+Today's jobs, each with its skill level first, so a volunteer can spot one at their level without scrolling.
 
 ## Words
 | On screen | Replaces |
