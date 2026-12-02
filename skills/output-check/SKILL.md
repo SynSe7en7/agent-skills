@@ -43,14 +43,19 @@ Change the tool so every item it emits looks like this. Drafts and summaries kee
 
 `source` is either a record (`table`, `key`, optional `field`) or a named script result (`result`). Script results are written by code to a results file the gate can read.
 
+An item may cover more than one entity (a group of linked records, a forecast across accounts). It then declares its scope: `"scope": {"entity_ids": [...], "by": "<the script result that formed the group>"}`. A scope is itself a fact: the script that formed the group must be listed in the results file and checked like any other result.
+
+**A script result is only as good as the script.** Comparing a displayed figure with the results file proves the screen matches the script, not that the script is right. So every result kind (totals, balances, counts, matches, groups) also gets at least one reconciliation assertion against the raw data, written once in `checks/reconcile.py` and run before the gate: the per-entity figures add up to the same total computed straight from the raw rows (within one cent for money); a join did not multiply rows (row count before and after, or unique keys on the one side); every grouped id exists in the raw data and sits in one group only. If a reconciliation fails, every item that uses that result kind is blocked.
+
 ## The gate
 
 Write `checks/output_gate.py` (or the equivalent in the project's language). For each item:
 
 1. **Facts resolve.** Each fact's source exists: the record is in the table, the field is present, or the script result exists.
 2. **Values match.** The fact's value equals the source value: exact for ids and emails; equal after normalising case, spacing and company suffixes for names; equal within one cent for money; the same calendar date for dates, whatever the format.
-3. **Drafts hold nothing extra.** Extract every id-shaped token, number, money amount, date and email address from `draft` and any other free text with regular expressions. Each one must equal a listed fact (after the same normalising). An extra one fails the item. Small numbers that are plainly not facts (list numbering, "1 of 3") go on an explicit allowlist in the script, never by judgement.
-4. **Belongs to this item.** Every fact's source record belongs to this item's own entity (the same account, customer or case), so a draft can't leak another entity's data. Define "belongs" as a join in code.
+3. **Drafts hold nothing extra.** First remove the fixed text of the template the draft was built from (approved wording such as payment terms or a signature is checked once when the template is approved, not on every item). Then extract every id-shaped token, number, money amount, date and email address from what remains of `draft` and any other free text with regular expressions. Each one must equal a listed fact (after the same normalising). An extra one fails the item. Small numbers that are plainly not facts (list numbering, "1 of 3") go on an explicit allowlist in the script, never by judgement.
+   **Names and claims too.** Every person or company name from the source tables that appears in the free text must be a listed fact of this item. Any other capitalised word or phrase (other than the first word of a sentence) not on the script's allowlist (ordinary words, the tool's own labels, month and day names) fails the item, so an invented contact ("Sarah in accounts") can't slip through. Words that report someone's action or statement ("confirmed", "agreed", "promised", "said") must point to a listed fact whose source records that action; otherwise the item fails.
+4. **Belongs to this item.** Every fact's source record belongs to this item's scope: its own entity (the same account, customer or case), or, for an item that covers several, the entities its declared `scope` lists. A draft can't leak data from outside its scope. Define "belongs" as a join in code.
 5. **Shape.** The decision is one of the allowed labels; confidence, if present, is in range.
 
 Then:
@@ -69,6 +74,8 @@ Keep `checks/output_gate_cases/` with planted bad items, each labelled with the 
 - a draft that mentions an amount or date not in its facts;
 - a draft that names another entity's contact or amount;
 - a fact with no source; a malformed item;
+- a draft that names a person who is in no source record, and one that says a customer "confirmed" something with no record of it;
+- a script result that was double-counted by a join (the reconciliation must catch it, and every item using it must be blocked);
 - a gate run with a missing source file (must fail closed).
 
 Each case must be blocked by the named check. Also keep a few good items that must pass, so the gate isn't simply blocking everything.
@@ -85,7 +92,9 @@ Wire it into CI or the deploy script so it can't be skipped by hand.
 
 ## What to report to the user
 
-On screen: the count of items checked and blocked for this run, and a link to the review queue. In a write-up: the blocked rate, the top reasons, and the self-test result. A gate that never blocks anything on real data is worth a second look; say so rather than presenting it as proof.
+On screen: the count of items checked and blocked for this run, and a link to the review queue. In a write-up: the blocked rate, the top reasons, and the self-test result. A gate that never blocks anything on real data is worth a second look; say so rather than presenting it as proof. A gate that blocks a large share is a defect too: the person ends up re-doing the work by hand. Report the blocked share and its top cause, and fix the cause (usually the tool's fact listing or the template), never by loosening a check.
+
+**Numbers outside the tool.** Write-ups, slides, video scripts and one-pagers quote the same figures. Keep one `metrics.json`, written by code, that the tool, the gate and every write-up read from. Before anything is handed over, scan each document's numbers against it the same way as step 3; a figure that isn't in it, or doesn't match, is fixed before release.
 
 ## Telemetry
 

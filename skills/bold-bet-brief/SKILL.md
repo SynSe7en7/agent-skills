@@ -26,7 +26,7 @@ Synthesise discovery into one page an executive can decide from quickly, and a p
 
 ### 1. 40/70 rule and asymmetry check
 
-- **Known vs unknown:** list what is established (with tags) and what is not. Estimate certainty as a percentage band with the reasoning. Under about 40%: recommend the cheapest step that buys information, not the bet. Over about 70%: say waiting for more data is costing time. In between: move. Certainty moves only with new evidence; when you change the band, name the evidence that moved it.
+- **Known vs unknown:** list what is established (with tags) and what is not. Estimate certainty as a percentage band with the reasoning. Under about 40%: recommend the cheapest step that buys information, not the bet. That step can be a build: a read-only or person-approved version of the tool, run on real records, often buys the missing information fastest. Recommend it when it can't act on anyone without a person's yes and can be switched off. Over about 70%: say waiting for more data is costing time. In between: move. Certainty moves only with new evidence; when you change the band, name the evidence that moved it.
 - **Asymmetry:** for the recommended path, state the realistic upside and the realistic downside. If the downside is large or irreversible, name how to cap or kill it before betting (pilot scope, human approval, reversible rollout, spend limit, kill criteria).
 
 ### 2. Executive decision sequence

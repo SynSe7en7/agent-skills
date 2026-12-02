@@ -20,6 +20,7 @@ Find the one concrete root problem worth acting on this week, before anyone talk
   - `[Estimate]` a number nobody measured; give the basis and a range, never a bare point figure
   Never turn `[Said]` or `[Inferred]` into `[Data]` by repetition. Never invent a figure to fill a gap; write "unknown" and make it a question. Never expand a code, abbreviation or cut-off name (a warehouse code, a ship-to nickname, an account prefix) into a full name unless that name appears in a source or someone said it; use the code as written until then. Before you link two records in front of the client (a call to an order, a payment to an invoice, a sheet row to an account), check that the dates are in the right order and that the link is unique; if not, call the link a guess.
 - **"Your call" is delegation, not confirmation.** When the user hands a confirmation back to you, write the file anyway (progress doesn't wait) and record `Confirmed with user: no (delegated)` in it.
+- **An evasive answer is a finding.** If the person deflects, contradicts the data or says "your call" twice on the same point, stop asking open questions about it. Put your best reading to them as `[Proposed]`, with the one piece of evidence behind it, and ask a yes/no or either/or question. Record their answer word for word, including a refusal.
 
 ## Two ways to run it
 
@@ -42,7 +43,7 @@ In both modes, after each answer set, give a 3-5 line read-back: what you now be
 
 ### Round 0: Surface symptom
 
-Restate the problem in one sentence. Ask what triggered the conversation now, who feels the pain, and how they would know it was fixed. Record the client's own words verbatim. In both modes, hear the client's version before showing any figures from the data; start sharing data from Round 1, so it doesn't steer their first answers. If several people own the problem, ask each one once, in their own words, what the problem is and what number tells them. Disagreement between them is a finding.
+Restate the problem in one sentence. Ask what triggered the conversation now, who feels the pain, and how they would know it was fixed. Record the client's own words verbatim. Make the questions specific to what you have already read (name their processes, documents or the complaint itself), so they could not be asked of any other company; generic openers waste the round. In both modes, hear the client's version before showing any figures from the data; start sharing data from Round 1, so it doesn't steer their first answers. If several people own the problem, ask each one once, in their own words, what the problem is and what number tells them. Disagreement between them is a finding.
 
 ### Assumption audit (runs in every round)
 

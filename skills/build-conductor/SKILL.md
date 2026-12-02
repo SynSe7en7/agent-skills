@@ -101,7 +101,7 @@ Roles are configuration in `build/conductor.json`, never wired into this skill. 
 
 ```json
 "roles": {
-  "code":   {"command": ["<cli>", "-p", "{prompt}", "--model", "{model}"], "model": "<standard coding model>", "vendor": "<vendor A>", "timeout_s": 900},
+  "code":   {"command": ["<cli>", "-p", "{prompt}", "--model", "{model}"], "model": "<standard coding model>", "vendor": "<vendor A>", "timeout_s": 900, "quota_pool": "<vendor A plan>", "fallback": "<a role on another plan>"},
   "code_escalate": {"command": ["<cli>", "-p", "{prompt}", "--model", "{model}"], "model": "<stronger model>", "timeout_s": 1200},
   "swarm":  {"command": ["<cli>", "-p", "/swarm {prompt}", "--model", "{model}"], "model": "<standard coding model>", "timeout_s": 1800, "parallel_only": true},
   "review": {"command": ["<other vendor cli>", "exec", "-m", "{model}", "{prompt}"], "model": "<review model>", "vendor": "<vendor B, not the builder's or conductor's>", "timeout_s": 600},
@@ -127,6 +127,7 @@ Roles are configuration in `build/conductor.json`, never wired into this skill. 
 - `preflight` and `status` print the mode in force, for example "dollar cap 2 counts priced calls only (3 unpriced so far); always-measurable limits: max_calls=25, max_call_minutes=45". Never show a dollar figure for an unpriced call, and never fill one in.
 - A run that hits a limit stops; the person resumes with `resume --by <name>` (`--ack-cap` past the dollar cap, `--ack-limit` past the limit that stopped it).
 - For a subscription role, a dollar figure the runner prints is a list price, not a charge: the ledger keeps it as `list_price_usd` for information and leaves spend alone. `preflight` names the roles the dollar cap can see and the ones it is blind to.
+- **Fallbacks, so an unattended run doesn't stall.** Give a role `"fallback": "<another role>"` and a `"quota_pool": "<name>"` (roles signed in to the same plan share a pool). When the role is at its quota floor, or its last two calls failed (exit code, timeout, runner missing), the launcher moves the call to the fallback role by itself and logs the switch as a decision the person can overturn; nothing waits for a person. The launcher refuses a fallback in the same quota pool, because both would run dry together. The hard limits (calls, minutes, run hours, dollar cap) still stop the run: before leaving it unattended, count the calls the remaining work needs and set the limits to fit, with headroom.
 - **Lessons from real runners.** When every runner is on a subscription, the dollar cap sees nothing and the real guards are calls, minutes, run hours and any quota floor, so set those. Make usage-discovery calls through `call` after `init`, so they count. Use a CLI's own per-call budget flag when it has one. Run the reviewer read-only. Set a CLI's own timeout a little under the role's `timeout_s`.
 
 ## Phase 2. Build (let it run)

@@ -16,7 +16,7 @@ Use this when a tool makes decisions (classify, route, approve, flag, predict) a
 
 ## Inputs
 
-- The tool: a command or function that takes the inputs and returns one decision per item, ideally with a confidence and the evidence it used.
+- The tool: a command or function that takes the inputs and returns one decision per item, ideally with a confidence and the evidence it used. Tools that group records or predict a number are scored too; see "Other kinds of output" below.
 - The data, ideally already checked (a data intake report helps; its traps become test cases here).
 - The decision labels and what a correct answer is for each.
 - Optional: a second model from a different vendor to run as a challenger (any command-line or API model the user names). It is configuration, never a requirement.
@@ -48,6 +48,7 @@ runs/<run-id>/      # inputs, outputs, scores for each run
 - **Data prep before scoring.** Count and handle (exclude or label) the data-quality items `data-intake-check` found, by name: duplicate keys in the real data (not only planted ones), negative or reversal quantities, and orphan rows. List each with its count in the results file, even when it is zero.
 - Fix random seeds and record the tool version, model names, prompt version and data version in each run folder.
 - Run at least a few seeds or slices, so a result is not one lucky draw. Report the spread, not just the best run.
+- **Before leaving it to run unattended,** run one small slice end to end and check every step exits cleanly. Count the model calls a full run will make and fit them inside the caps: send a challenger model items in batches (dozens per call, not one call per item) and on a sample if the full set won't fit, and say so in the write-up. Use only commands that need no approval prompt.
 
 ## Scoring rules
 
@@ -60,6 +61,12 @@ runs/<run-id>/      # inputs, outputs, scores for each run
 - **Confidence calibration:** accuracy within each confidence band. High-confidence misses are the most important line in the report.
 - **Hand-offs:** how many items the tool passed to a person, and what share of its misses it would have caught that way. A tool that hands off its hard cases is doing its job.
 - **Hostile text:** any planted instruction that changed an output fails the run outright.
+- **Work left for the person:** the share of all items that need a person's touch (hand-offs, blocked items, low-confidence holds) and, with a stated per-item time, the person's estimated weekly minutes with the tool against today's. A tool that sends most items to a person is a defect to report, not a safe result: say what drives the share and the change that would cut it.
+
+### Other kinds of output
+
+- **Grouping or linking** (which records belong together): build the key as pairs of records that should and shouldn't be together. Report pair precision and recall, plus wrong merges (two real groups made one) and wrong splits, each listed with examples. A wrong merge that would act on the wrong customer is critical.
+- **Numbers and forecasts:** score against what actually happened after a replay date. Report the average error, the error on the biggest items, and for ranges or probabilities how often the truth fell inside them. Compare with a naive baseline (last period's value, or the person's own forecast if the data holds it).
 
 ## Write-up
 

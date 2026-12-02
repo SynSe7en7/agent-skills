@@ -62,6 +62,7 @@ List candidate edge cases and failure modes from Step 4. Score each Frequency 1-
 
 - **The autonomous 10%:** define the safest, most obvious cases by explicit, checkable rules (not "when the model is confident"). Only these run without a person.
 - **The 90% with a person in the loop:** everything else is a recommendation with its evidence, which a person approves, edits or rejects. Low confidence, missing data or any high-severity flag routes here automatically.
+- **The person's load:** 10/90 is a starting shape, not a target. The 90% only pays if reviewing a recommendation with its evidence is faster than doing the work today. Estimate the person's weekly minutes with the tool against today's; if they don't fall, narrow what gets routed or improve the evidence shown, before adding any AI.
 - **Verification signals:** how real outcomes will prove it works: an accuracy check against a hidden answer key or a past period, agreement rate with human reviewers, error and override rates, the business metric from the bottleneck. Name the threshold for widening autonomy and the trigger for rolling it back.
 
 ## Output: `03-ai-scope.md`

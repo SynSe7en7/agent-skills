@@ -44,6 +44,7 @@ Questions worth asking (pick the ones the inputs don't answer):
 6. **Trust.** Every number and verdict on screen can say where it came from in one step (a source, a date, a "why"). Anything the system decided gets a way to disagree or hand it to a person.
 7. **Reach.** Who is excluded if this is mouse-only, desktop-only, colour-only, or English-only? Keep what the audience needs (often: keyboard, phone width, readable contrast, plain language); drop what it doesn't.
 8. **Reference patterns** (see below): two or three real products that solve the closest problem well, and what to borrow.
+9. **The second visit.** The tool has to earn its place next week, not only today. Say how new data gets in without the builder (who adds it, how, and how often), what is kept from last time (decisions the person made, overrides, links they confirmed, notes) so nothing is re-done, what changed since the last visit, and how results get back into the system the person already works in. If the answer is "the builder re-runs a script", say so plainly as a gap.
 
 ### Reference patterns (Mobbin, if connected)
 
@@ -65,6 +66,7 @@ Write 5-8 tests, each one a pass/fail check that someone who didn't write the co
 - No screen needs documentation, a tooltip tour or an acronym to understand.
 - Works by keyboard alone and at phone width (only if the audience needs it).
 - The user's words from the glossary are the words on screen.
+- On a second visit with new data, the user sees what changed since last time and no decision they already made has to be made again.
 
 ### Output: `05-ui-spec.md`
 

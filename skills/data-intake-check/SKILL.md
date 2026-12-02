@@ -53,6 +53,7 @@ For each table, compute and record:
 - **Status that should agree:** a record one file calls open or unpaid that another calls closed or paid is a finding. List them.
 - **Time coverage:** the date range of every file side by side. A file that covers less time than the others limits what can be concluded for the missing period; say so.
 - **Known changes:** if the docs mention a system change, migration or rule change on some date, compare the data before and after it (formats, id patterns, totals per month) and report any break.
+- **Where the volume is (optional, for choosing what to work on):** per file, where the counts, money and age concentrate (the share held by the top 20% of entities, the oldest open items, the busiest categories), and which entity ids appear in several files at once (for example the same customers in open balances and open complaints). Report these as patterns with their figures, never as causes; they are leads for the interviews.
 
 ### 4. Classify each finding
 

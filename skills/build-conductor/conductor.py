@@ -415,12 +415,16 @@ def cmd_call(s, a):
     role = cfg["roles"].get(a.role) or {}
     if role.get("parallel_only") and a.ticket and not ticket(led, a.ticket).get("parallel"):
         raise Refused(f"role {a.role} is for tickets the plan marks parallel; {a.ticket} isn't")
-    floor = role.get("quota_floor")
-    last_q = next((c.get("quota_remaining") for c in reversed(led["calls"]) if c["role"] == a.role and c.get("quota_remaining") is not None), None)
-    if floor is not None and last_q is not None and last_q <= floor:
-        hand_over(led, None, f"role {a.role}: quota headroom {last_q} at or below the floor {floor}", "handoff")
+    fallback_role(cfg, a.role)  # refuse a misconfigured fallback now, not at 3 a.m. when it is needed
+    if at_quota_floor(led, a.role, role):
+        fb = fallback_role(cfg, a.role)
+        if fb and not at_quota_floor(led, fb, cfg["roles"][fb]):
+            switch_role(s, led, a, fb, f"role {a.role} is at its quota floor")
+            return cmd_call(s, a)
+        last_q = at_quota_floor(led, a.role, role)
+        hand_over(led, None, f"role {a.role}: quota headroom {last_q} at or below the floor {role.get('quota_floor')}", "handoff")
         s.save(led, {"type": "refused", "why": "quota", "role": a.role})
-        raise Refused(f"role {a.role} is at its quota floor ({last_q} left); use another role or wait for the reset")
+        raise Refused(f"role {a.role} is at its quota floor ({last_q} left) and has no usable fallback; use another role or wait for the reset")
     limit = role.get("timeout_s")
     if not role.get("command") or not limit:
         raise Refused(f"role {a.role} needs a command and timeout_s in conductor.json")
@@ -454,10 +458,50 @@ def cmd_call(s, a):
     led = s.ledger()
     led["calls"].append(rec)
     s.save(led, dict(type="call", ticket=a.ticket, role=a.role, outcome=outcome))
+    if outcome != "ok":
+        fb = fallback_role(cfg, a.role)
+        recent = [c for c in led["calls"] if c["role"] == a.role][-2:]
+        if fb and not getattr(a, "_fell_back", False) and len(recent) == 2 and all(c["outcome"] != "ok" for c in recent) \
+                and not at_quota_floor(led, fb, cfg["roles"][fb]):
+            print(json.dumps(rec))
+            switch_role(s, led, a, fb, f"role {rec['role']} failed twice in a row ({outcome})")
+            return cmd_call(s, a)
     if a.out:
         open(a.out, "w").write(text if text is not None else out)
     print(json.dumps(rec))
     sys.exit(0 if outcome == "ok" else 3)
+
+
+def at_quota_floor(led, name, role):
+    """The last reported quota headroom for this role if it is at or below the role's floor, else None."""
+    floor = role.get("quota_floor")
+    last_q = next((c.get("quota_remaining") for c in reversed(led["calls"])
+                   if c["role"] == name and c.get("quota_remaining") is not None), None)
+    return last_q if floor is not None and last_q is not None and last_q <= floor else None
+
+
+def fallback_role(cfg, name):
+    """The role's configured fallback, refused if it draws on the same quota pool (it would run dry at the same time)."""
+    role = cfg["roles"].get(name) or {}
+    fb = role.get("fallback")
+    if not fb:
+        return None
+    if fb not in cfg["roles"]:
+        raise Refused(f"role {name} names fallback {fb}, which is not a role in conductor.json")
+    pool = role.get("quota_pool")
+    if pool and cfg["roles"][fb].get("quota_pool") == pool:
+        raise Refused(f"role {name} falls back to {fb}, which shares quota pool '{pool}'; pick a fallback on another pool")
+    return fb
+
+
+def switch_role(s, led, a, fb, why):
+    """Switch this call to the fallback role and log it as a reversible decision; never waits for a person."""
+    led["decisions"].append({"ticket": a.ticket, "choice": f"call moved from role {a.role} to fallback {fb}",
+                             "why": why, "undo": f"set roles.{a.role}.fallback to null", "by": "launcher",
+                             "at": now(), "overturned": None})
+    s.save(led, {"type": "fallback", "from": a.role, "to": fb, "why": why})
+    print(f"fallback: {why}; retrying on role {fb}", file=sys.stderr)
+    a.role, a._fell_back = fb, True
 
 
 def cmd_done(s, a):
