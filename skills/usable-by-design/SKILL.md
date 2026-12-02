@@ -1,6 +1,6 @@
 ---
-name: usable-by-design
-description: Plan the UI of a tool so a busy, untrained first-time user can use it, before the build (UI spec with done-tests, optional real reference patterns from Mobbin), then test the built thing as that user and list where they get stuck, most serious first.
+name: "usable-by-design"
+description: "Plan a tool's UI for busy, untrained first-time users before the build (spec with usability done-tests, Mobbin references), then test the build as that user and rank fixes."
 ---
 
 # Usable by design

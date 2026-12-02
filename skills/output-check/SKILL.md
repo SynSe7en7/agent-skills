@@ -1,6 +1,6 @@
 ---
-name: output-check
-description: Add a run-time gate at a tool's exit so every id, name, amount and date shown on screen or written into a draft traces to a source record or a script result; failing items are blocked and sent to a person. Re-runs as a release gate.
+name: "output-check"
+description: "Add a run-time gate at a tool's exit so every id, name, amount and date shown on screen or written into a draft traces to a source record or a script result; failing items are blocked and sent to a person. Re-runs as a release gate."
 ---
 
 # Output check

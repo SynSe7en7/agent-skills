@@ -47,7 +47,7 @@ The board's tab system matters. A board whose `window.boardView` has `register(n
 
 ## Data
 
-Avoid these names for anything else: view `architecture`; collections `nodes`, `edges`, `runs`; meta doc `architecture`.
+Avoid these names for anything else: view `architecture`; collections `nodes`, `edges`, `runs`, `changes`; meta doc `architecture`.
 
 **`meta/architecture`**
 
@@ -145,7 +145,7 @@ Edit the module between its markers, then test it in a browser before republishi
 
 Also open the module on its own: it must show the labelled sample, and save nothing.
 
-Republish the module template at the same URL, then splice the new block into each board that uses it. The data lives in the database, so nothing is lost.
+Republish the module template at the same URL (with `wfctl.py` and `test_wfctl.py` as its published files), then splice the new block into each board that uses it. The data lives in the database, so nothing is lost.
 
 ## Telemetry for this skill
 
