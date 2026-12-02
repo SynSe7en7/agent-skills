@@ -472,6 +472,8 @@ body:not(.view-inbox) #inbox-view { display: none !important; }
         <button class="chip" type="button" data-skshow="off" aria-pressed="false">Off here</button>
       </div>
       <input class="search" id="sk-q" type="search" placeholder="Search skills" aria-label="Search skills">
+      <button class="chip" type="button" data-skexp="1">Open all groups</button>
+      <button class="chip" type="button" data-skexp="0">Close all</button>
     </div>
     <div id="sk-list"><p class="status">Loading the skills…</p></div>
   </section>
@@ -1582,7 +1584,9 @@ window.boardView = (() => {
   let db = null, user = null, myId = null, canWrite = true, on = false, started = false, cfg = {}, skills = [], q = '';
   const ui = (() => { try { return JSON.parse(localStorage.getItem('board-skills-ui') || '{}'); } catch { return {}; } })();
   let show = ui.show || 'all';
-  const keep = () => { try { localStorage.setItem('board-skills-ui', JSON.stringify({ show, open: ui.open || [] })); } catch { /* storage off */ } };
+  const keep = () => { try { localStorage.setItem('board-skills-ui', JSON.stringify({ show, open: ui.open || [], closed: ui.closed || [] })); } catch { /* storage off */ } };
+  const HOME = 'Built in this project';
+  const isOpen = (g) => (ui.open || []).includes(g) || (g === HOME && !(ui.closed || []).includes(g));
   const inPlay = (s) => s.in_play !== false;
   const live = () => !!db && canWrite;
   let toastTimer = 0;
@@ -1606,7 +1610,7 @@ window.boardView = (() => {
     $('v-skills').innerHTML = `Skills<span class="n">${n}/${skills.length}</span>`;
     const url = /^https:\/\//.test(cfg.settings_url || '') ? cfg.settings_url : 'https://claude.ai/settings/capabilities';
     const synced = cfg.synced_at ? Date.parse(cfg.synced_at) : NaN, old = !(synced > Date.now() - 864e5);
-    $('sk-note').innerHTML = `<p><b>This list is a copy of your account's skills, kept current by agents.</b> The board can't read your account by itself, so a skill you save shows up here at the next agent sync (agents sync at each board check, or when you ask one to "sync the board's skills"). ${cfg.synced_at ? `Last synced ${esc(ago(cfg.synced_at))}.` : 'Not synced yet.'}${old ? ' <b>That is more than a day ago, so recent skills may be missing.</b>' : ''} Skills made in this project are tagged, with drafts and waiting updates marked.</p><p><b>These switches set which skills agents use on this project.</b> Agents read them at every board check and leave a switched-off skill alone. They don't turn a skill off on your account; for that, use <a href="${esc(url)}" target="_blank" rel="noopener">Settings, Capabilities</a> on claude.ai.</p>`;
+    $('sk-note').innerHTML = `<p><b>This list is a copy of your account's skills, kept current by agents.</b> The board can't read your account by itself, so a skill you save shows up here at the next agent sync (agents sync at each board check, or when you ask one to "sync the board's skills"). ${cfg.synced_at ? `Last synced ${esc(ago(cfg.synced_at))}.` : 'Not synced yet.'}${old ? ' <b>That is more than a day ago, so recent skills may be missing.</b>' : ''} Skills made in this project are tagged, with drafts and waiting updates marked.</p><p><b>These switches set which skills agents use on this project.</b> Agents read them at every board check and leave a switched-off skill alone. They don't turn a skill off on your account; for that, use <a href="${esc(url)}" target="_blank" rel="noopener">Settings, Connectors</a> on claude.ai, where skills are listed.</p>`;
     $('sk-sum').innerHTML = `<span><b>${n}</b>in play here</span><span><b>${skills.length - n}</b>off here</span><span class="${skills.some((s) => s.account_enabled === false) ? 'gap' : ''}"><b>${skills.filter((s) => s.account_enabled === false).length}</b>off on the account</span>${cfg.synced_at ? `<span>List synced from the account ${esc(ago(cfg.synced_at))}</span>` : ''}`;
     for (const b of document.querySelectorAll('[data-skshow]')) b.setAttribute('aria-pressed', String(b.dataset.skshow === show));
     if (!skills.length) { $('sk-list').innerHTML = '<p class="status">No skills yet. They appear here once the list is synced from the account.</p>'; return; }
@@ -1614,7 +1618,7 @@ window.boardView = (() => {
     const html = groups().map((g) => {
       const all = skills.filter((s) => (s.group || 'Other') === g), list = vis.filter((s) => (s.group || 'Other') === g);
       if (!list.length) return '';
-      const k = all.filter(inPlay).length, open = q || (ui.open || []).includes(g) ? 'open' : '';
+      const k = all.filter(inPlay).length, open = q || isOpen(g) ? 'open' : '';
       return `<details class="sk-group" data-skg="${esc(g)}" ${open}><summary><h2>${esc(g)}</h2><span class="row"><span class="n">${k} of ${all.length} in play</span>
         <button class="chip" type="button" data-skall="${esc(g)}" data-val="1" ${live() && k < all.length ? '' : 'disabled'}>All on</button>
         <button class="chip" type="button" data-skall="${esc(g)}" data-val="0" ${live() && k > 0 ? '' : 'disabled'}>All off</button></span></summary>
@@ -1639,11 +1643,12 @@ window.boardView = (() => {
     if (!on) return;
     const sw = e.target.closest('[data-sk]'); if (sw) { const s = skills.find((x) => x.id === sw.dataset.sk); if (s) setMany([s], !inPlay(s)); return; }
     const al = e.target.closest('[data-skall]'); if (al) { e.preventDefault(); setMany(skills.filter((s) => (s.group || 'Other') === al.dataset.skall), al.dataset.val === '1'); return; }
-    const sh = e.target.closest('[data-skshow]'); if (sh) { show = sh.dataset.skshow; keep(); render(); }
+    const sh = e.target.closest('[data-skshow]'); if (sh) { show = sh.dataset.skshow; keep(); render(); return; }
+    const ex = e.target.closest('[data-skexp]'); if (ex) { const all = ex.dataset.skexp === '1', gs = groups(); ui.open = all ? gs : []; ui.closed = all ? [] : gs; keep(); render(); }
   });
   document.addEventListener('toggle', (e) => {
     const d = e.target; if (!d.matches || !d.matches('.sk-group') || q) return;
-    const o = new Set(ui.open || []); d.open ? o.add(d.dataset.skg) : o.delete(d.dataset.skg); ui.open = [...o]; keep();
+    const g = d.dataset.skg, o = new Set(ui.open || []), c = new Set(ui.closed || []); if (d.open) { o.add(g); c.delete(g); } else { o.delete(g); c.add(g); } ui.open = [...o]; ui.closed = [...c]; keep();
   }, true);
   $('sk-q').addEventListener('input', (e) => { q = e.target.value.trim().toLowerCase(); render(); });
 
