@@ -113,7 +113,7 @@ def _new_call(role, model, log_dir):
 
 def _private(path, mode="w"):
     # Owner-only files: records hold full prompts and outputs.
-    return os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | (os.O_APPEND if mode == "a" else os.O_TRUNC), 0o600),
+    return os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | (os.O_APPEND if mode == "a" else os.O_TRUNC), 0o600),
                      mode, encoding="utf-8")
 
 
@@ -154,10 +154,14 @@ def _tee(src, dst, path):
             text = line.decode("utf-8", "replace")
             if not in_key and re.search(r"-----BEGIN [A-Z ]*PRIVATE KEY-----", text):
                 in_key = True
-                f.write(text[:text.index("-----BEGIN")] + "[REDACTED PRIVATE KEY]\n")
+                f.write(redact(text[:text.index("-----BEGIN")]) + "[REDACTED PRIVATE KEY]\n")
             if in_key:
-                if re.search(r"-----END [A-Z ]*PRIVATE KEY-----", text):
+                m = re.search(r"-----END [A-Z ]*PRIVATE KEY-----", text)
+                if m:
                     in_key = False
+                    rest = text[m.end():]
+                    if rest.strip():
+                        f.write(redact(rest))
                 continue
             f.write(redact(text))
             f.flush()
@@ -187,7 +191,7 @@ def wrap(a, cmd):
             stdin_data = sys.stdin.buffer.read()
         except (OSError, ValueError):
             stdin_data = None
-    prompt = "\n".join(["# argv", json.dumps(cmd, indent=1)] +
+    prompt = "\n".join(["# argv", json.dumps([redact(c) for c in cmd], indent=1)] +
                        (["", "# stdin", stdin_data.decode("utf-8", "replace")] if stdin_data else []))
     _write(os.path.join(folder, "prompt.txt"), prompt)
     meta = {"id": cid, "started_at": t.isoformat(), "role": a.role, "model": a.model, "kind": "cli",
@@ -237,10 +241,12 @@ def wrap(a, cmd):
 def export(a):
     d = _log_dir(a.log_dir)
     out = ["# Model call transcript", ""]
-    for name in sorted(n for n in os.listdir(d) if os.path.isdir(os.path.join(d, n))):
+    for name in sorted(n for n in os.listdir(d)
+                       if os.path.isdir(os.path.join(d, n)) and not os.path.islink(os.path.join(d, n))):
         def rd(f):
             try:
-                return open(os.path.join(d, name, f), encoding="utf-8").read()
+                p = os.path.join(d, name, f)
+                return "" if os.path.islink(p) else open(p, encoding="utf-8").read()
             except OSError:
                 return ""
         try:
@@ -261,8 +267,9 @@ def init(a):
     d = _log_dir(a.log_dir)
     trail = os.path.join(os.getcwd(), "decision-trail.md")
     tmpl = os.path.join(os.path.dirname(os.path.realpath(__file__)), "DECISION-TRAIL.md")
-    if not os.path.exists(trail) and os.path.exists(tmpl):
-        with open(tmpl, encoding="utf-8") as src, open(trail, "w", encoding="utf-8") as dst:
+    if not os.path.lexists(trail) and os.path.exists(tmpl):
+        fd = os.open(trail, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
+        with open(tmpl, encoding="utf-8") as src, os.fdopen(fd, "w", encoding="utf-8") as dst:
             dst.write(src.read())
     print(f"logging to {d}")
     print("wrap each model call:  callog --role <role> --model <model id> [--timeout <s>] -- <command ...>")

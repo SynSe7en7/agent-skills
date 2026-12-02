@@ -49,7 +49,7 @@ def main():
         f"x-api-key: {planted['api-key header']}",
         f"echo of env {env_secret}",
         f"echo of dotenv {dotenv_secret}",
-        f"-----BEGIN RSA PRIVATE KEY-----\n{planted['private key body']}\n-----END RSA PRIVATE KEY-----",
+        f"prefix {planted['sk key']} -----BEGIN RSA PRIVATE KEY-----\n{planted['private key body']}\n-----END RSA PRIVATE KEY----- tail {planted['cloud key id']}",
         "keep: input_tokens=23276 total=99 model=some-model-v2",
     ])
     with open(os.path.join(work, ".env"), "w") as f:
@@ -60,7 +60,7 @@ def main():
     env = dict(os.environ, DUMMY_API_KEY=env_secret)
     r = subprocess.run([sys.executable, CALLOG, "--role", "test", "--model", "m", "--log-dir", logs, "--",
                         sys.executable, "-c", f"import sys;print(open({src!r}).read());print('err line', file=sys.stderr);sys.exit(4)",
-                        "--prompt-arg", planted["sk key"]],
+                        "--prompt-arg", planted["sk key"], 'quoted "' + env_secret + '"'],
                        cwd=work, env=env, capture_output=True, text=True, timeout=60)
     fails = []
     if r.returncode != 4:
