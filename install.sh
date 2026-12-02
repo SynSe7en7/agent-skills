@@ -77,6 +77,17 @@ echo "✅ Done! Skills are available in every project."
 echo "   Open any project and type the skill command (e.g., /scaffold)"
 echo ""
 
+# Put the call logger on the path, so any new folder can run `callog init`
+if [ -z "$1" ] && [ -f "$SCRIPT_DIR/tools/callog/callog.py" ]; then
+  mkdir -p "$HOME/.local/share/callog" "$HOME/.local/bin"
+  cp "$SCRIPT_DIR/tools/callog/callog.py" "$SCRIPT_DIR/tools/callog/DECISION-TRAIL.md" "$HOME/.local/share/callog/"
+  chmod +x "$HOME/.local/share/callog/callog.py"
+  ln -sf "$HOME/.local/share/callog/callog.py" "$HOME/.local/bin/callog"
+  echo "  ✅ Installed callog (call logger) to ~/.local/bin/callog"
+  case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) echo "  ⚠️  Add ~/.local/bin to PATH to run callog by name";; esac
+  echo ""
+fi
+
 # Report what is installed and whether it matches this repo (never blocks)
 if [ -f "$SCRIPT_DIR/tools/check-skills/check_skills.py" ]; then
   python3 "$SCRIPT_DIR/tools/check-skills/check_skills.py" || true
