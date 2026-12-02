@@ -20,13 +20,27 @@ if [ "${1}" = "remote" ]; then
   TMPDIR=$(mktemp -d)
   trap "rm -rf $TMPDIR" EXIT
 
-  # Skill list (remote mode fetches SKILL.md only; clone the repo for skills that ship scripts)
-  REMOTE_SKILLS=("adversarial-reviewer" "bold-bet-brief" "build-conductor" "constraint-mapper" "data-intake-check" "dev-board" "dev-board-architecture" "evidence-harness" "grill-me-80-20" "jev-decisions" "output-check" "scaffold" "security-reviewer" "simplify-before-ai" "system-architecture" "usable-by-design")
+  # Skill list (remote mode fetches SKILL.md and each skill's main script; clone the repo for examples and tests)
+  REMOTE_SKILLS=("adversarial-reviewer" "bold-bet-brief" "build-conductor" "constraint-mapper" "data-intake-check" "dev-board" "dev-board-architecture" "evidence-harness" "grill-me-80-20" "jev-decisions" "output-check" "product-spec" "scaffold" "security-reviewer" "simplify-before-ai" "system-architecture" "usable-by-design")
+
+  # Scripts a skill imports or runs (worked examples and their tests need the clone)
+  remote_extras() {
+    case "$1" in
+      build-conductor) echo "conductor.py" ;;
+      jev-decisions)   echo "jev_decisions.py" ;;
+      product-spec)    echo "spec_check.py" ;;
+      system-architecture) echo "arch_check.py" ;;
+      usable-by-design) echo "design_handoff.py" ;;
+    esac
+  }
 
   for skill in "${REMOTE_SKILLS[@]}"; do
     echo "  📥 Downloading $skill..."
     mkdir -p "$SKILLS_DIR/$skill"
     curl -sL "$REPO_URL/skills/$skill/SKILL.md" -o "$SKILLS_DIR/$skill/SKILL.md"
+    for extra in $(remote_extras "$skill"); do
+      curl -sL "$REPO_URL/skills/$skill/$extra" -o "$SKILLS_DIR/$skill/$extra"
+    done
     echo "  ✅ Installed /$(basename $skill)"
   done
 

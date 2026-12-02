@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Add a job, saved</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5FBF}a:hover{color:#143F80}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #F7F7F5; color: #1A1A1A; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column;">
+<header style="padding: 24px 20px 12px; display: flex; flex-direction: column; gap: 4px;">
+<h1 style="margin: 0; font-size: 26px; font-weight: 700;">Add a job</h1>
+</header>
+<main style="margin: 16px; padding: 24px 20px; background: #FFFFFF; border: 2px solid #1F5FBF; border-radius: 12px; display: flex; flex-direction: column; gap: 12px;">
+<p style="margin: 0; font-size: 19px; font-weight: 600;">Added: Old road bike, Bartholomew-Christensen.</p>
+<p style="margin: 0; font-size: 15px; color: #4A4A4A; line-height: 1.45;">It's on tonight's list now. The skill level and summary appear there in a few seconds.</p>
+<a href="S1-normal.dc.html" style="display: inline-flex; align-items: center; justify-content: center; min-height: 48px; font: 600 17px Inter, system-ui, sans-serif; color: #FFFFFF; background: #1F5FBF; border-radius: 10px; text-decoration: none;">Add the next slip</a>
+<a href="Main.dc.html" style="font-size: 15px;">See tonight's jobs</a>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

@@ -15,6 +15,8 @@ Stand-alone, reusable skills for planning, building and checking AI-assisted too
 | Discovery 4 | `bold-bet-brief` | `04-decision-brief.md` | nothing (reads 01 to 03) |
 | Plan | `system-architecture` | `architecture.json`, `architecture.md` and `architecture-handoff.md`: needs traced to components, preferred-stack fit, trust lines and keys, state, hosting fit, fallbacks, decisions, thinnest path; `arch_check.py` checks and renders it | the problem and proposed solution (reads 01 to 04 if present); a preferred stack file, optional |
 | Plan | `usable-by-design` (plan mode) | `05-ui-spec.md` with usability done tests | nothing |
+| Plan | `product-spec` | `product-spec.json` and `.md`: users and job, features each tracing to a need with a runnable acceptance test, cut list, data, code vs model vs person, failure cases, release 1; `spec_check.py` checks it and drafts build tickets | nothing (reads discovery files and `architecture-handoff.json` if present) |
+| Plan | `usable-by-design` (design hand-off mode) | `design-brief.json` and `.md` for a Claude Design mock-up, and `checks/design-check.json` from checking the mock-up against it; `design_handoff.py` is its module | a product spec, ideally from `product-spec` |
 | Build | `build-conductor` | runs the plan to done tests; `conductor.py` is its launcher | a plan; a dev board optional |
 | Build | `data-intake-check` (full) | data intake report | the data |
 | Build | `jev-decisions` | Jev as a decision step: closed questions, cutoff and hand-off, saved replay, rules fallback; `jev_decisions.py` is its module | a Jev key for live calls (replay and rules need none) |
@@ -39,6 +41,8 @@ Each skill runs on its own. When a dev board exists, skills show their results o
 | `skills/jev-decisions/jev_decisions.py` | The Jev client module (pinned version, saved answers, cutoff bench). Tests: `python3 skills/jev-decisions/test_jev_decisions.py` |
 | `skills/system-architecture/arch_check.py` | Checks an architecture file and builds the one-page summary, the spec and design hand-off, and an architecture-map seed. Tests: `python3 skills/system-architecture/test_arch_check.py` |
 | `skills/build-conductor/conductor.py` | The build conductor's launcher (time and call caps, run records) |
+| `skills/product-spec/spec_check.py` | Starts, checks, renders and turns a product spec into draft build tickets. Tests: `python3 skills/product-spec/test_spec_check.py` |
+| `skills/usable-by-design/design_handoff.py` | Drafts a mock-up brief from the spec and checks a mock-up against it. Tests: `python3 skills/usable-by-design/test_design_handoff.py` |
 | `docs/TELEMETRY.md` | The run-record convention every skill follows |
 
 The board's reality sweep (`tools/dev-board/sweep.py`) is written per project, because it reads that project's code host, deploys and tests; the `dev-board` skill says what it must do.

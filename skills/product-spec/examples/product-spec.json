@@ -1,0 +1,341 @@
+{
+  "schema": "product-spec/1",
+  "project": "Repair night queue",
+  "date": "2026-12-02",
+  "version": 1,
+  "status": "draft",
+  "builds_on": {
+    "architecture_handoff": {
+      "path": "architecture-handoff.json",
+      "sha256": "933d8a8c66e6d555fadf3e52c9e5e44dd19e2bc7035e63db9ba4cafad1b4858c"
+    },
+    "discovery": []
+  },
+  "problem": {
+    "summary": "At the weekly bike-repair night, volunteers pick jobs from a paper pile; skilled fixers spend the first hour reading slips, and simple jobs wait behind hard ones.",
+    "evidence": [
+      {
+        "text": "Skilled fixers spend the first hour reading slips",
+        "source": "[Said] organiser interview"
+      }
+    ]
+  },
+  "solution": {
+    "summary": "One phone page listing tonight's repair requests, each with a skill tag and a one-line plain summary of the owner's fault description.",
+    "source": "[Said] organiser"
+  },
+  "goal": "Every volunteer can pick a job matching their skill within two minutes of arriving.",
+  "why_this_shape": [
+    {
+      "option": "Sort the paper slips into skill piles at the door",
+      "rung": "no-new-system",
+      "chosen": false,
+      "reason": "fails N2: slips are unreadable and the organiser has no time at the door"
+    },
+    {
+      "option": "A shared spreadsheet with a skill column",
+      "rung": "existing-or-off-the-shelf",
+      "chosen": false,
+      "reason": "fails N1 on phones for this group and cannot summarise the fault text (N3)"
+    },
+    {
+      "option": "One small web page with a request form and tonight's list",
+      "rung": "single-app",
+      "chosen": true,
+      "reason": "lowest rung that meets every need"
+    }
+  ],
+  "users": [
+    {
+      "id": "U1",
+      "role": "Volunteer fixer",
+      "trigger": "they arrive at repair night",
+      "job": "pick a job that matches their skill",
+      "done_when": "they have a bike on the stand",
+      "skill_level": "mixed repair skill, not technical with software, first visit to the page",
+      "device": "own phone, weak wifi",
+      "how_many": "about 12 a night"
+    },
+    {
+      "id": "U2",
+      "role": "Organiser",
+      "trigger": "a bike owner hands in a paper slip",
+      "job": "enter the request",
+      "done_when": "the job shows on tonight's list",
+      "skill_level": "comfortable with forms",
+      "device": "phone or laptop at the door",
+      "how_many": "1"
+    }
+  ],
+  "success_measures": [
+    {
+      "id": "M1",
+      "measure": "Time from arrival to a bike on the stand",
+      "baseline": "unknown (organiser says about an hour for skilled fixers)",
+      "target": "under 2 minutes for 9 of 10 volunteers",
+      "how_measured": "organiser times five volunteers on the first two nights",
+      "source": "stated_by organiser (goal); baseline [Said]"
+    }
+  ],
+  "features": [
+    {
+      "id": "F1",
+      "title": "Tonight's list on a phone",
+      "story": "As a volunteer fixer I want tonight's open jobs on my phone so that I can pick one without reading the paper pile",
+      "user": "U1",
+      "capabilities": [
+        "N1"
+      ],
+      "need": "See tonight's open requests on a phone",
+      "if_cut": "volunteers go back to reading the paper pile, the problem itself",
+      "release": 1,
+      "priority": "must",
+      "acceptance": [
+        {
+          "id": "F1-A1",
+          "given": "the five sample requests are entered",
+          "when": "a volunteer opens the list link on a phone at 390 px width",
+          "then": "all 5 jobs show, newest last, with no sideways scrolling",
+          "kind": "automated",
+          "check": "python3 -m pytest tests/test_list.py -q",
+          "steps": []
+        }
+      ]
+    },
+    {
+      "id": "F2",
+      "title": "Skill tag per job",
+      "story": "As a volunteer fixer I want each job tagged beginner, intermediate or expert so that I pick one I can finish",
+      "user": "U1",
+      "capabilities": [
+        "N2"
+      ],
+      "need": "See which skill each job needs",
+      "if_cut": "beginners pick hard jobs and stall, skilled fixers keep reading slips",
+      "release": 1,
+      "priority": "must",
+      "acceptance": [
+        {
+          "id": "F2-A1",
+          "given": "the sample requests with known tags in tests/fixtures/tags.json",
+          "when": "the skill rules run",
+          "then": "every tag matches the fixture (5 of 5) and each tag shows the rule that set it",
+          "kind": "automated",
+          "check": "python3 -m pytest tests/test_skill_rules.py -q",
+          "steps": []
+        }
+      ]
+    },
+    {
+      "id": "F3",
+      "title": "One-line fault summary",
+      "story": "As a volunteer fixer I want a one-line plain summary of the owner's fault text so that I understand the job at a glance",
+      "user": "U1",
+      "capabilities": [
+        "N3"
+      ],
+      "need": "Read a one-line plain summary of the fault",
+      "if_cut": "volunteers read long, messy owner text on a phone, which is most of the delay",
+      "release": 1,
+      "priority": "must",
+      "acceptance": [
+        {
+          "id": "F3-A1",
+          "given": "the five sample fault texts and saved summaries",
+          "when": "the list renders",
+          "then": "each summary is one line of at most 90 characters and says nothing the owner did not write",
+          "kind": "automated",
+          "check": "python3 -m pytest tests/test_summary.py -q",
+          "steps": []
+        },
+        {
+          "id": "F3-A2",
+          "given": "the model is switched off (SUMMARY_MODE=off)",
+          "when": "the list renders",
+          "then": "each job shows the owner's first 80 characters and the badge 'summary unavailable, showing owner's words'",
+          "kind": "automated",
+          "check": "SUMMARY_MODE=off python3 -m pytest tests/test_summary_fallback.py -q",
+          "steps": []
+        }
+      ]
+    },
+    {
+      "id": "F4",
+      "title": "Request form",
+      "story": "As the organiser I want a short form for each slip so that a request is on the list within a minute",
+      "user": "U2",
+      "capabilities": [
+        "N4"
+      ],
+      "need": "Organiser enters a request in under a minute",
+      "if_cut": "nothing reaches the list; the tool has no data",
+      "release": 1,
+      "priority": "must",
+      "acceptance": [
+        {
+          "id": "F4-A1",
+          "given": "an empty list",
+          "when": "the organiser enters bike, first name and fault text from a sample slip",
+          "then": "the job shows on tonight's list within 60 seconds of starting",
+          "kind": "manual",
+          "check": "",
+          "steps": [
+            "Open the form on a phone",
+            "Start a timer and type the first sample slip",
+            "Press Add",
+            "Open the list and stop the timer when the job shows"
+          ]
+        },
+        {
+          "id": "F4-A2",
+          "given": "a fault text of 2,000 characters and an empty first name",
+          "when": "the form is submitted",
+          "then": "the empty name is refused with a message naming the field, and the long text is kept whole",
+          "kind": "automated",
+          "check": "python3 -m pytest tests/test_form.py -q",
+          "steps": []
+        }
+      ]
+    }
+  ],
+  "non_goals": [
+    {
+      "item": "Volunteer sign-in and job claiming",
+      "why": "volunteers call out jobs in the room",
+      "revisit_when": "more than 25 volunteers a night"
+    }
+  ],
+  "data": [
+    {
+      "item": "repair requests",
+      "direction": "both",
+      "source": "organiser via the form",
+      "kept_in": "Database",
+      "sensitivity": "personal",
+      "handling": "owner first name only, no phone numbers; visible to anyone with the list link; deleted after 30 days",
+      "lost_if": "database deleted; re-enter from slips",
+      "features": [
+        "F4"
+      ]
+    },
+    {
+      "item": "saved summaries",
+      "direction": "writes",
+      "source": "summary writer",
+      "kept_in": "Database",
+      "sensitivity": "internal",
+      "lost_if": "regenerated on next view, or owner's words shown"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D1",
+      "decision": "Which skill tag a job needs",
+      "done_by": "code",
+      "why": "keyword rules on the fault text are exact and explainable; the organiser can edit the word list",
+      "feature": "F2"
+    },
+    {
+      "id": "D2",
+      "decision": "Write a one-line plain summary of the owner's fault text",
+      "done_by": "model",
+      "why": "free text is messy and varied; rules cannot shorten it well",
+      "fallback": "show the owner's first 80 characters with the badge",
+      "handoff_rule": "none needed: a volunteer reads the owner's words when unsure",
+      "feature": "F3"
+    },
+    {
+      "id": "D3",
+      "decision": "Which job each volunteer takes",
+      "done_by": "person",
+      "why": "volunteers agree jobs out loud in the room; claiming is out of scope",
+      "handoff_rule": "volunteers choose in the room",
+      "feature": "F1"
+    }
+  ],
+  "requirements": [
+    {
+      "id": "R1",
+      "requirement": "Works on the venue's weak wifi",
+      "from": "system need N5",
+      "test": "open the list on a throttled 3G profile; first view in under 4 s"
+    },
+    {
+      "id": "R2",
+      "requirement": "Page weight under 200 KB so it loads on weak wifi",
+      "from": "constraint",
+      "test": "python3 -m pytest tests/test_page_weight.py -q (total transfer under 200 KB)"
+    },
+    {
+      "id": "R3",
+      "requirement": "Model call: fault text fenced as data; reply length cap; reply escaped before display",
+      "from": "constraint",
+      "test": "python3 -m pytest tests/test_model_fencing.py -q (injection sample stays data; reply escaped, capped at 200 characters)"
+    }
+  ],
+  "failure_cases": [
+    {
+      "id": "E1",
+      "kind": "failure",
+      "when": "Text model API is down or slow",
+      "tool_does": "show the owner's first 80 characters instead of a summary",
+      "user_sees": "badge: summary unavailable, showing owner's words",
+      "test": "SUMMARY_MODE=off python3 -m pytest tests/test_summary_fallback.py -q"
+    },
+    {
+      "id": "E2",
+      "kind": "edge",
+      "when": "no requests entered yet tonight",
+      "tool_does": "shows an empty list",
+      "user_sees": "No jobs yet tonight. New slips appear here as the organiser adds them.",
+      "test": "python3 -m pytest tests/test_list.py -q -k empty"
+    },
+    {
+      "id": "E3",
+      "kind": "edge",
+      "when": "fault text over 2,000 characters or written in another language",
+      "tool_does": "summary writer gets the first 2,000 characters; the summary is asked for in English",
+      "user_sees": "the one-line summary as usual",
+      "test": "python3 -m pytest tests/test_summary.py -q -k long"
+    }
+  ],
+  "releases": [
+    {
+      "number": 1,
+      "features": [
+        "F1",
+        "F2",
+        "F3",
+        "F4"
+      ],
+      "path": [
+        "Request form",
+        "Database",
+        "Skill rules",
+        "Tonight list"
+      ],
+      "acceptance": "Enter the five sample slips, open the list on a phone in a clean browser and see each job with its skill tag and summary or the owner's words"
+    }
+  ],
+  "decisions_for_sign_off": [
+    "Store owners' first names only, no phone numbers"
+  ],
+  "open_questions": [
+    {
+      "question": "Does the venue wifi block any hosting domains?",
+      "owner": "organiser",
+      "blocks": []
+    }
+  ],
+  "assumptions": [
+    {
+      "text": "Volunteers have phones with a browser and are happy to open a link",
+      "confirm_with": "organiser"
+    }
+  ],
+  "sign_off": {
+    "by": null,
+    "where": null,
+    "at": null
+  }
+}
