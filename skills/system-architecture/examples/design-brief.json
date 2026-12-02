@@ -1,0 +1,152 @@
+{
+  "schema": "design-brief/1",
+  "project": "Repair drop-in board",
+  "date": "2026-12-02",
+  "version": 1,
+  "builds_on": {
+    "spec": {
+      "path": "product-spec.json",
+      "sha256": "8cbef8ff92b7d787f45278181aa1b44ea5bab9d2f2187b3afe282215445a22e8"
+    },
+    "ui_spec": "05-ui-spec.md"
+  },
+  "audience": {
+    "who": "Volunteer fixer (about 12 a session); Organiser (1)",
+    "skill_level": "mixed repair skill, not technical with software, first visit to the page",
+    "device": "own phone, weak wifi",
+    "how_many": "about 12 a session",
+    "setting": "they arrive at the repair drop-in"
+  },
+  "job": "pick a job that matches their skill",
+  "ten_second_moment": "Today's jobs, each with its skill level first, so a volunteer can spot one at their level without scrolling.",
+  "fidelity": "static",
+  "design_system": null,
+  "words": [
+    {
+      "on_screen": "Job",
+      "replaces": "Request"
+    },
+    {
+      "on_screen": "Beginner / Some experience / Expert",
+      "replaces": "skill tier 1/2/3"
+    },
+    {
+      "on_screen": "Owner's words",
+      "replaces": "raw input"
+    }
+  ],
+  "screens": [
+    {
+      "id": "S1",
+      "name": "Add a job",
+      "kind": "form",
+      "runs_on": "browser",
+      "purpose": "Organiser types bike, owner first name, fault text",
+      "serves": [
+        "F4"
+      ],
+      "must_show": [
+        "Bike",
+        "Owner's first name",
+        "What's wrong"
+      ],
+      "actions": [
+        "Add job"
+      ],
+      "states": [
+        {
+          "key": "normal",
+          "what_user_sees": "The blank form, with each field labelled in the user's words and an example where the format is not obvious",
+          "exact_text": null
+        },
+        {
+          "key": "error",
+          "what_user_sees": "A field refused: says which field and how to fix it, keeps everything already typed",
+          "exact_text": null
+        },
+        {
+          "key": "done",
+          "what_user_sees": "Saved: says what happens next and offers the next obvious step",
+          "exact_text": null
+        }
+      ],
+      "merge_note": null
+    },
+    {
+      "id": "S2",
+      "name": "Today's jobs",
+      "kind": "view",
+      "runs_on": "browser",
+      "purpose": "Each open job: bike, skill level first, one-line summary or the owner's words with a badge",
+      "serves": [
+        "F1",
+        "F2",
+        "F3"
+      ],
+      "must_show": [
+        "Today's jobs",
+        "Beginner",
+        "Some experience",
+        "Expert",
+        "Owner's words"
+      ],
+      "actions": [],
+      "states": [
+        {
+          "key": "empty",
+          "what_user_sees": "No data yet: says what is missing and the one thing to do next",
+          "exact_text": null
+        },
+        {
+          "key": "loading",
+          "what_user_sees": "Work in progress: says what is happening; no blank screen",
+          "exact_text": null
+        },
+        {
+          "key": "normal",
+          "what_user_sees": "Realistic content from the sample, including a long name and an awkward value",
+          "exact_text": null
+        },
+        {
+          "key": "error",
+          "what_user_sees": "Something failed: says what happened, in plain words, and what to do next",
+          "exact_text": null
+        },
+        {
+          "key": "badge-summary-unavailable-showing",
+          "what_user_sees": "badge: summary unavailable, showing owner's words",
+          "exact_text": "summary unavailable, showing owner's words"
+        }
+      ],
+      "merge_note": null
+    }
+  ],
+  "flow": [
+    "S1",
+    "S2"
+  ],
+  "sample_content": [
+    "Job 1: Blue city bike, owner Ana. Owner's words: 'back brake squeals and doesnt stop well when wet, also the bell fell off last week'. Summary: Back brake weak and noisy; bell missing. Skill: Some experience (rule: word 'brake').",
+    "Job 2: Kids' BMX, owner Sam. Owner's words: 'flat tyre'. Summary: Flat tyre. Skill: Beginner (rule: word 'flat').",
+    "Job 3: Old road bike with a very long description, owner Bartholomew-Christensen. Summary unavailable: show the owner's first 80 characters and the badge. Skill: Expert (rule: word 'gears' plus 'hub').",
+    "Job 4: Folding bike, owner Lee. Summary: Chain slips under load. Skill: Some experience (rule: word 'chain').",
+    "Job 5: Cargo bike, owner Priya. Summary: Front wheel wobbles; spokes loose. Skill: Expert (rule: word 'spokes')."
+  ],
+  "trust_cues": [
+    "the skill tag says which rule set it",
+    "a visible badge whenever the owner's words are shown instead of a summary"
+  ],
+  "limits": [
+    "page weight under 200 KB, so no images or web fonts",
+    "owner first name only on screen"
+  ],
+  "not_in_scope": [
+    "Volunteer sign-in and job claiming"
+  ],
+  "usability_done_tests": [
+    "Shown the list for ten seconds, a new volunteer can point to a job at their level.",
+    "A job showing the owner's words looks different from one with a summary, and says why.",
+    "The empty list says what will appear and when."
+  ],
+  "artboard_naming": "<screen id>-<state key>, for example S1-normal; title '<screen id> <screen name>: <state key>'"
+}

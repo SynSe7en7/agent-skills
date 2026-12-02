@@ -1,31 +1,34 @@
 ---
 name: "system-architecture"
-description: "Turn a discovered problem and a proposed solution into the simplest workable architecture on the user's preferred tech stack, from first principles, before building: simpler options weighed first, every part justified by a need, needs traced to components, stack fit with gaps named, data flow, trust boundaries and where each key lives, one source of truth per piece of state, a hosting-fit check, a fallback for every outside service, one-line decisions, and the thinnest end-to-end path to build first. Writes one JSON file that a shipped checker validates and renders to a one-page summary, a hand-off for the product spec and UI/UX design steps, and an architecture-map seed."
+description: "Last planning step, after the product spec and the approved design mock-up: design the simplest workable architecture that delivers exactly that spec and those screens on the user's preferred tech stack, from first principles, before building: simpler options weighed first, every part justified by a need, needs traced to components, stack fit with gaps named, data flow, trust boundaries and where each key lives, one source of truth per piece of state, a hosting-fit check, a fallback for every outside service, one-line decisions, and the thinnest end-to-end path to build first. Prefills from the spec and design brief so nothing decided is lost; writes one JSON file that a shipped checker validates against them and renders to a one-page summary and an architecture-map seed."
 ---
 
 # System architecture
 
-Take the problem that discovery uncovered and the solution being proposed, and design an architecture for it on the user's preferred tech stack that is safe to start building. Aim for a top-tier result, not a fast one; a full run should still take well under an hour, because the design is sized to the stated problem. The output is **one file**, `architecture.json`, which is the source of truth. The shipped checker validates it and builds everything else from it: the one-page summary, the hand-off that the product spec and UI/UX design steps read, and seed data for an architecture map. The page, the checks, the spec inputs and the drawing always agree.
+Take the signed product spec and the approved design mock-up, and design the system that delivers exactly those features, screens and states on the user's preferred tech stack, safe to start building. Aim for a top-tier result sized to the stated problem. Planning runs in this order: product spec (`product-spec`) -> design mock-up (`usable-by-design`, design hand-off mode) -> this skill -> build. Coming last means the system is shaped by what people will actually see and do, not the other way round.
+
+The output is **one file**, `architecture.json`, the source of truth for how the system is built. The shipped checker validates it, checks it against the spec and the design brief, and builds the one-page summary and seed data for an architecture map from it.
 
 ## Inputs
 
 | Input | Where it comes from | If missing |
 | --- | --- | --- |
-| The problem | Discovery output if present (for example `01-root-problem.md`, `04-decision-brief.md`), otherwise what the user says | Ask once for one or two lines; do not design without it |
-| The proposed solution | The decision brief, a spec or the user | Ask once; if the user wants options, propose the smallest one and record it as a decision |
-| The preferred tech stack | A stack file the user or project names (default `stack.json` in the project root; shape in `stack.example.json`), project memory, or the user's words | Proceed: every technology choice then stands on its own decision |
+| The product spec | `product-spec.json` from `product-spec`: problem, solution, users, features, screens, data, code/model/person decisions, failure cases with the exact text users see, requirements, cut list, release-1 test | Without a spec, work from the problem and proposed solution the user gives (ask once for one or two lines each; do not design without them) and fill `needs` by hand |
+| The design brief and mock-up | `design-brief.json` from `usable-by-design` and the approved canvas or its HTML export | Proceed from the spec's screens; say the mock-up is not yet approved in `open_questions` |
+| The preferred tech stack | A stack file the user or project names (default `stack.json` in the project root; shape in `examples/stack.example.json`), project memory, or the user's words | Proceed: every technology choice then stands on its own decision |
 | Raw data | Files or a sample, if any | Design from the description; list data checks in `open_questions` |
 
 Nothing else is assumed. The stack is a preference, not a law: use it wherever it fits, and where it is a poor fit for this problem (a host limit it cannot meet, a missing capability, needless weight), say so in `stack_fit` with the gap and the smallest change, and record the call as a decision. Never switch away from the stack silently.
 
-The code is `arch_check.py` in this folder (standard-library Python). Copy it into the project or run it from the skill folder. Tests: `python3 test_arch_check.py`. A filled example for a neutral made-up project is `example-architecture.json`.
+The code is `arch_check.py` in this folder (standard-library Python). Copy it into the project or run it from the skill folder. Tests: `python3 test_arch_check.py`. A filled example for a neutral made-up project, with the spec and design brief it was built from, is in `examples/`.
 
 Works on its own. Pairs with, and does not repeat:
-- the discovery skills (`grill-me-80-20`, `constraint-mapper`, `simplify-before-ai`, `bold-bet-brief`) for the problem and the solution; this skill reads their output when it exists. Run `constraint-mapper` and `simplify-before-ai` first if the scope is still open, to settle what to build at all and which steps need AI;
+- `product-spec` and `usable-by-design` (design hand-off mode), which come before it and whose files it reads;
+- the discovery skills (`grill-me-80-20`, `constraint-mapper`, `simplify-before-ai`, `bold-bet-brief`), which feed the spec;
 - `jev-decisions` when a decision step is a classification;
 - `security-reviewer` after the build, to test what this file promised about secrets and trust lines;
 - `dev-board-architecture` to draw and monitor the map; the `board` command below writes its seed;
-- a product spec step and a UI/UX design step (for example `usable-by-design`), which read the hand-off below.
+- `build-conductor`, which takes the thin path as the first ticket and the spec's tickets for the rest.
 
 ## First principles: the simplest workable solution
 
@@ -47,10 +50,17 @@ This is the leading rule; every other rule serves it. Start from what the proble
 
 ## Steps
 
-Each step fills a section of the file. Start with `python3 arch_check.py new architecture.json --project <name>`.
+Each step fills a section of the file. Start from the spec and the design brief:
 
-1. **Analyse the inputs.** Fill `inputs` (problem and solution as one or two lines each with their source, and the stack choices you read). Then list `needs`: every thing the problem and the solution require, one per row (`id`, `need`, `from`: problem, solution, data, user or constraint, `user_facing`: true when a person does or sees it, `met_by`: component ids, filled in step 3). Things the solution asks for that do not answer the problem are a finding: say so to the user and move them to `deferred` unless they insist.
-   Then weigh the ladder (see First principles) and fill `alternatives`: `rung`, `option`, `rejected_because` (the need it fails), and on exactly one row `chosen: true` with `why`. Design the rest only for the chosen rung.
+```bash
+python3 arch_check.py new architecture.json --spec discovery/product-spec.json \
+    --design discovery/design-brief.json --mockup <canvas link or export folder> --stack stack.json
+```
+
+It carries over everything already decided, so nothing is retyped or lost: one need per spec feature (`feature` links it back) and per requirement (`requirement`), one `ui` component per screen in the brief (`screen` links it back) serving its features' needs, one `model` component per model decision with a `dependencies` row holding the spec's fallback and the exact text the user sees, one `state` row per data item, the simpler options the spec weighed as `alternatives`, the cut list as `deferred`, the release-1 test as the thin path's `done_test`, open questions, and the hashes of the spec and brief. What is left blank is the architecture's own work: the server parts, stores, flows, trust lines, keys, hosting fit and decisions. Without a spec: `python3 arch_check.py new architecture.json --project <name>` gives a blank file.
+
+1. **Analyse the inputs.** Check `inputs` (problem and solution as one or two lines each with their source, and the stack choices you read). Then list `needs`: every thing the problem and the solution require, one per row (`id`, `need`, `from`: problem, solution, data, user or constraint, `user_facing`: true when a person does or sees it, `met_by`: component ids, filled in step 3). Things the solution asks for that do not answer the problem are a finding: say so to the user and move them to `deferred` unless they insist; a change to what is built goes back to the spec first.
+   Then weigh the ladder (see First principles) and fill `alternatives` (prefilled with what the spec weighed; add any system-level option, such as an off-the-shelf form tool): `rung`, `option`, `rejected_because` (the need it fails), and on exactly one row `chosen: true` with `why`. Design the rest only for the chosen rung.
 2. **Frame.** `goal` in one sentence, `users` (who opens it and how skilled they are), `scale`.
 3. **Components and flows.** List the parts as `components` (`id`, `name`, `kind`, `runs_on`, `does`, `serves`: need ids, `without_it`: what breaks if it is removed). Kinds: `source` (raw data in), `ui`, `api`, `job` (scheduled or batch), `code` (a pure step), `model` (an AI call), `store`, `external` (any other outside service), `human` (a person who approves or decides), `output`. Then `flows` (`from`, `to`, `carries`, `kind`: data, control or feedback). Draw only what the goal needs. Ask of each component: what breaks if it is removed? If nothing, remove it. Fill each need's `met_by`.
 4. **Stack fit.** One `stack_fit` row per built component: `component`, `uses` (the stack item or technology), `fits` (yes, partial, no, or outside when the stack has nothing for it), and a `note` on the gap for anything but yes. Every partial, no or outside row needs a decision that lists the component in its `components` or names the technology.
@@ -63,21 +73,25 @@ Each step fills a section of the file. Start with `python3 arch_check.py new arc
 11. **Deferred and open.** `deferred`: what you left out on purpose, `why_not_now`, `bring_back_when`. `open_questions`: what only the user or a test can answer.
 12. **Check, render, hand over.**
     ```bash
-    python3 arch_check.py check architecture.json          # fix every ERROR; read every warning
+    python3 arch_check.py check architecture.json --spec discovery/product-spec.json --design discovery/design-brief.json
+                                                           # fix every ERROR; read every warning
     python3 arch_check.py render architecture.json -o architecture.md
-    python3 arch_check.py handoff architecture.json        # architecture-handoff.md and .json
     python3 arch_check.py board architecture.json --prefix APP -o arch-seed.json   # optional map seed
     ```
     Show the user `architecture.md` (the one page) and the thin path. Ask for one sign-off on the high-reversal decisions only; everything else is decide-and-continue, logged in the file, which they can overturn.
 
-## Hand-off to the spec and design steps
+## Built from the spec and the mock-up
 
-`handoff` writes `architecture-handoff.md` (for people) and `architecture-handoff.json` (for the next skill), built only from the architecture file. Write them next to the other discovery outputs (default `./discovery/`). Two sections:
+With `--spec` and `--design`, `check` also confirms the architecture carries everything they decided:
 
-- **For the spec** (a product spec step that writes a well-defined spec sheet): problem, proposed solution, goal, users and scale; why this shape (the simpler options weighed and the need each failed, so the spec does not quietly add back what was cut); user-facing capabilities, each with the components that build it; system needs; the data kept and what losing it means; constraints from the hosting checks and trust boundaries; failure behaviour (what the tool does and what the user sees when each outside service fails); the first release (the thin path) with its acceptance test; non-goals with when to revisit them; decisions that need sign-off; open questions. A spec step should turn each capability into user stories with acceptance tests, keep the constraints and failure behaviour as requirements, and keep the non-goals as written.
-- **For design** (a UI/UX step, for example `usable-by-design` in plan mode, with mock-ups made in whatever design tool the user prefers): the users, the surfaces to mock up (every browser-side, output or human step), what people must be able to do, the states to draw (empty, loading, normal, error, and each degraded state with its exact banner or badge text from the fallbacks), trust cues, the limits the design must respect (timeouts and cold starts that make loading states real), and what not to design. A design step should read the spec too, when one exists.
+- every release-1 feature has a need, and that need is met by a component;
+- every screen in the design brief has a component that draws it;
+- every data item in the spec has a `state` row with one source of truth;
+- a model decision in the spec has a model component, and every fallback state the mock-up draws has its exact words in a dependency's `user_sees`, so what the system shows is what was approved;
+- neither file changed after the architecture was written (stale hashes are errors);
+- warnings when a requirement, a cut item, an option the spec weighed or the release-1 test is dropped.
 
-If the spec or design step changes the system (a new capability, a new screen that needs new data), change `architecture.json` first, re-run `check` and `handoff`, then continue. The architecture file stays the single source of truth for what the system is.
+If designing the system shows the spec or the mock-up is wrong (a feature the stack can't deliver as drawn, a screen that needs data nobody collects), change the spec first, redraft the brief and mock-up for what changed, then update this file. The spec stays the source of truth for what is built; this file for how.
 
 ## What the checker enforces
 
@@ -96,7 +110,8 @@ Without a board, `architecture.md` contains a Mermaid diagram built from the sam
 ## Done when
 
 - `check` passes with zero errors, and every warning is fixed or answered in `open_questions`.
-- `architecture.md` and the hand-off are rendered from the current file and the user has seen the page.
+- With a spec and design brief, `check --spec --design` passes: every feature, screen, data item and fallback text is carried.
+- `architecture.md` is rendered from the current file and the user has seen the page.
 - The lowest rung that meets every need was chosen, and the rungs below it were each rejected for a named need.
 - Every component serves a need and says what breaks without it; every need is met; every stack gap is named with a decision.
 - The thin path and its done test are the first build ticket.
@@ -104,7 +119,7 @@ Without a board, `architecture.md` contains a Mermaid diagram built from the sam
 
 ## Telemetry
 
-At the end of each use, append one line to `.skill-runs/runs.jsonl` at the repo root (skip with a one-line note if nothing is writable; logging never blocks the work): `{skill: "system-architecture", run_id, started_at, ended_at, actor, model, session, tokens, cost_usd, cost_basis, outcome, summary, gates: [{name: "arch-check", result, checked, failed}], handoffs: [{item, reason}], outputs: ["architecture.json", "architecture.md", "architecture-handoff.md"]}`. `checked` and `failed` come from the checker's `counts` (errors and warnings). Handoffs are the decisions left for the user's sign-off and the open questions. Model, session, tokens and cost only from what the runner reports, with their source; otherwise `null`. Never estimate them.
+At the end of each use, append one line to `.skill-runs/runs.jsonl` at the repo root (skip with a one-line note if nothing is writable; logging never blocks the work): `{skill: "system-architecture", run_id, started_at, ended_at, actor, model, session, tokens, cost_usd, cost_basis, outcome, summary, gates: [{name: "arch-check", result, checked, failed}], handoffs: [{item, reason}], outputs: ["architecture.json", "architecture.md"]}`. `checked` and `failed` come from the checker's `counts` (errors and warnings). Handoffs are the decisions left for the user's sign-off and the open questions. Model, session, tokens and cost only from what the runner reports, with their source; otherwise `null`. Never estimate them.
 
 ## Working rules
 

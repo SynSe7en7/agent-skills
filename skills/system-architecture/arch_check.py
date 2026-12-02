@@ -5,17 +5,24 @@ One file is the source of truth. This module checks it has every section and tha
 sections agree with each other, renders the one-page summary from it, and turns it into
 seed writes for an architecture map, so the page, the check and the drawing never drift.
 
+It is the last planning step: it reads the signed product spec and the approved design brief
+(and mock-up), so the system is built for what people will actually see and do.
+
 Standard-library Python only. Import it, or run it:
 
-  python3 arch_check.py new <out.json> [--project NAME]   # blank file with every section
-  python3 arch_check.py check <architecture.json> [--json] # errors block, warnings advise
+  python3 arch_check.py new <out.json> [--spec product-spec.json] [--design design-brief.json]
+                        [--mockup DIR] [--stack stack.json] [--project NAME]
+        # prefilled from the spec and design brief when given; blank otherwise
+  python3 arch_check.py check <architecture.json> [--spec product-spec.json] [--design design-brief.json] [--json]
+        # errors block, warnings advise; with --spec/--design also checks every feature, screen,
+        # data item and fallback in them is carried into the architecture
   python3 arch_check.py render <architecture.json> [-o architecture.md]
   python3 arch_check.py board <architecture.json> [--prefix SYS] [-o seed.json]
-  python3 arch_check.py handoff <architecture.json> [-o architecture-handoff]  # .md and .json for spec and design steps
 
 Exit codes: 0 pass (warnings allowed), 1 errors found, 2 file unreadable.
 """
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -133,6 +140,8 @@ def check(arch):
 
     # Secrets pasted into the file: report the path only.
     for path, s in _walk_strings(arch):
+        if path.endswith(".sha256"):
+            continue  # file fingerprints the architecture records for its inputs, not credentials
         if _looks_secret(s):
             E.append(f"{path}: looks like a real credential value; name the variable, never paste the value")
 
@@ -538,95 +547,143 @@ def render(arch, result=None):
     return "\n\n".join(parts) + "\n"
 
 
-def handoff(arch):
-    """What the next two steps read: a product spec step and a UI/UX design step.
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        h.update(fh.read())
+    return h.hexdigest()
 
-    Built only from the file, so the spec and the mock-ups describe the system that was designed.
+
+def _slug(t):
+    return re.sub(r"[^a-z0-9]+", "-", str(t or "").lower()).strip("-")[:40] or "part"
+
+
+def _norm(t):
+    return re.sub(r"\s+", " ", str(t or "").lower()).strip()
+
+
+def from_spec(spec, brief=None, stack=None, spec_path=None, brief_path=None, mockup=None, stack_path=None, project=None):
+    """Prefill architecture.json from the product spec and the design brief.
+
+    Carries over what is already decided (needs, screens, data, model fallbacks, cut list, options weighed,
+    the release-1 test) and leaves the architecture's own choices ('' fields) for the designer to fill.
     """
-    comps = {c.get("id"): c for c in arch.get("components", [])}
-    names = lambda ids: [comps[i].get("name", i) for i in ids if i in comps]  # noqa: E731
-    deps = arch.get("dependencies", [])
-    spec = {
-        "problem": (arch.get("inputs") or {}).get("problem", {}),
-        "solution": (arch.get("inputs") or {}).get("solution", {}),
-        "goal": arch.get("goal", ""),
-        "users": arch.get("users", ""),
-        "scale": arch.get("scale", {}),
-        "capabilities": [{"id": n.get("id"), "need": n.get("need"), "from": n.get("from"),
-                          "built_by": names(n.get("met_by") or [])}
-                         for n in arch.get("needs", []) if n.get("user_facing")],
-        "system_needs": [{"id": n.get("id"), "need": n.get("need")}
-                         for n in arch.get("needs", []) if not n.get("user_facing")],
-        "data": [{"item": s.get("item"), "kept_in": comps.get(s.get("source_of_truth"), {}).get("name"),
-                  "lost_if": s.get("lost_if")} for s in arch.get("state", []) if not s.get("ephemeral")],
-        "constraints": [f"{h.get('limit')}: {h.get('value')} ({'fits' if h.get('fits') == 'yes' else h.get('mitigation')})"
-                        for h in (arch.get("hosting") or {}).get("checks", [])]
-                       + [f"{b.get('name')}: {b.get('check')}" for b in arch.get("trust_boundaries", [])],
-        "failure_behaviour": [{"when": f"{d.get('name')} is {'/'.join(d.get('failures') or [])}",
-                               "tool_does": d.get("fallback"), "user_sees": d.get("user_sees")} for d in deps],
-        "why_this_shape": [{"option": al.get("option"), "rung": al.get("rung"), "chosen": bool(al.get("chosen")),
-                            "reason": al.get("why") if al.get("chosen") else al.get("rejected_because")}
-                           for al in arch.get("alternatives", [])],
-        "first_release": {"path": names((arch.get("thin_path") or {}).get("steps", [])),
-                          "acceptance": (arch.get("thin_path") or {}).get("done_test", "")},
-        "non_goals": [{"item": d.get("item"), "why": d.get("why_not_now"), "revisit_when": d.get("bring_back_when")}
-                      for d in arch.get("deferred", [])],
-        "decisions_for_sign_off": [d.get("id") + ": " + str(d.get("choice")) for d in arch.get("decisions", [])
-                                   if d.get("reversal_cost") == "high"],
-        "open_questions": arch.get("open_questions", []),
-    }
-    surfaces = [{"id": c.get("id"), "name": c.get("name"), "kind": c.get("kind"), "runs_on": c.get("runs_on"),
-                 "shows": c.get("does")} for c in arch.get("components", [])
-                if c.get("kind") in ("ui", "output", "human") or (c.get("kind") == "source" and _is_client(c.get("runs_on")))]
-    design = {
-        "users": arch.get("users", ""),
-        "surfaces": surfaces,
-        "capabilities": [c["need"] for c in spec["capabilities"]],
-        "states": ["empty (no data yet)", "loading", "normal", "error"]
-                  + [f"degraded: {d.get('user_sees')}" for d in deps if d.get("user_sees")],
-        "trust_cues": ["every number and verdict shows where it came from",
-                       "a visible mode badge whenever a fallback is in use"],
-        "limits_to_respect": [c for c in spec["constraints"] if any(w in c for w in ("timeout", "cold_start"))],
-        "not_in_scope": [d["item"] for d in spec["non_goals"]],
-    }
-    return {"schema": "system-architecture-handoff/1", "project": arch.get("project"),
-            "spec_step": spec, "design_step": design}
+    a = blank(project or spec.get("project") or "my-project")
+    a["builds_on"] = {"spec": {"path": spec_path, "sha256": sha256_file(spec_path)} if spec_path else None,
+                      "design_brief": {"path": brief_path, "sha256": sha256_file(brief_path)} if brief_path else None,
+                      "mockup": mockup}
+    prob, sol = spec.get("problem") or {}, spec.get("solution") or {}
+    ev = (prob.get("evidence") or [{}])[0]
+    a["inputs"]["problem"] = {"summary": prob.get("summary", ""), "source": ev.get("source") or spec_path or ""}
+    a["inputs"]["solution"] = {"summary": sol.get("summary", ""), "source": sol.get("source") or spec_path or ""}
+    if stack:
+        a["inputs"]["stack"] = {"source": stack_path or "", "choices": {k: v for k, v in stack.items() if k != "note"}}
+    a["goal"] = spec.get("goal", "")
+    users = spec.get("users") or []
+    a["users"] = "; ".join(f"{u.get('role')} ({u.get('how_many')}, {u.get('device')})" for u in users if u.get("role"))
+    a["scale"] = {"users": "; ".join(f"{u.get('role')}: {u.get('how_many')}" for u in users if u.get("how_many")),
+                  "records": "", "requests": "", "stated_by": "user" if users else "assumed"}
+    need_of = {}
+    for i, f in enumerate(spec.get("features") or [], 1):
+        nid = f"N{i}"
+        need_of[f.get("id")] = nid
+        a["needs"].append({"id": nid, "need": f.get("need") or f.get("title", ""), "from": "user", "user_facing": True,
+                           "feature": f.get("id"), "met_by": []})
+    base = len(a["needs"])
+    for i, r in enumerate(spec.get("requirements") or [], 1):
+        a["needs"].append({"id": f"N{base + i}", "need": r.get("requirement", ""), "from": "constraint",
+                           "user_facing": False, "requirement": r.get("id"), "met_by": []})
+    screens = (brief or {}).get("screens") or spec.get("screens") or []
+    for sc in screens:
+        a["components"].append({"id": _slug(sc.get("name")), "name": sc.get("name", ""), "kind": "ui",
+                                "runs_on": sc.get("runs_on") or "browser", "does": sc.get("purpose") or sc.get("shows", ""),
+                                "serves": [need_of[f] for f in sc.get("serves") or [] if f in need_of],
+                                "without_it": "", "screen": sc.get("id")})
+    for c in a["components"]:
+        for nid in c["serves"]:
+            next(n for n in a["needs"] if n["id"] == nid)["met_by"].append(c["id"])
+    fails = spec.get("failure_cases") or []
+    for d in spec.get("decisions") or []:
+        if d.get("done_by") != "model":
+            continue
+        cid = f"model-{_slug(d.get('id'))}"
+        a["components"].append({"id": cid, "name": "", "kind": "model", "runs_on": "", "does": d.get("decision", ""),
+                                "serves": [need_of[d["feature"]]] if d.get("feature") in need_of else [],
+                                "without_it": "", "decision": d.get("id")})
+        sees = next((e.get("user_sees") for e in fails if e.get("kind", "failure") == "failure"
+                     and any(w in _norm(e.get("tool_does")) for w in _norm(d.get("fallback")).split()[:3])), "")
+        for nid in a["components"][-1]["serves"]:
+            next(n for n in a["needs"] if n["id"] == nid)["met_by"].append(cid)
+        a["dependencies"].append({"component": cid, "name": "", "failures": ["down", "slow"],
+                                  "fallback": d.get("fallback", ""), "user_sees": sees, "timeout_s": None})
+    a["state"] = [{"item": x.get("item", ""), "source_of_truth": "", "copies": [], "lost_if": x.get("lost_if", "")}
+                  for x in spec.get("data") or []]
+    a["alternatives"] = [{"option": w.get("option", ""), "rung": w.get("rung", ""), "chosen": bool(w.get("chosen")),
+                          ("why" if w.get("chosen") else "rejected_because"): w.get("reason", "")}
+                         for w in spec.get("why_this_shape") or []]
+    a["deferred"] = [{"item": n.get("item", ""), "why_not_now": n.get("why", ""), "bring_back_when": n.get("revisit_when", "")}
+                     for n in spec.get("non_goals") or []]
+    r1 = next((r for r in spec.get("releases") or [] if r.get("number") == 1), {})
+    a["thin_path"] = {"steps": [], "done_test": r1.get("acceptance", "")}
+    a["open_questions"] = [q.get("question", "") for q in spec.get("open_questions") or [] if q.get("question")]
+    return a
 
 
-def handoff_md(h):
-    s, d = h["spec_step"], h["design_step"]
-    L = [f"# Hand-off: {h.get('project')}", "",
-         "Built from `architecture.json`. The product spec step reads **For the spec**; the UI/UX step reads "
-         "**For design**. Change the architecture file and re-run `handoff` rather than editing this page.", "",
-         "## For the spec", f"**Goal:** {s['goal']}  \n**Users:** {s['users']}  \n"
-         f"**Problem:** {s['problem'].get('summary', '')}  \n**Proposed solution:** {s['solution'].get('summary', '')}",
-         "", "### Capabilities (user-facing)"]
-    L += [f"- {c['id']}: {c['need']} (built by {', '.join(c['built_by'])})" for c in s["capabilities"]] or ["- none listed"]
-    L += ["", "### System needs"] + ([f"- {c['id']}: {c['need']}" for c in s["system_needs"]] or ["- none"])
-    L += ["", "### Data kept"] + [f"- {x['item']}: in {x['kept_in']}; if lost: {x['lost_if']}" for x in s["data"]]
-    L += ["", "### Constraints"] + [f"- {c}" for c in s["constraints"]]
-    L += ["", "### When something fails"] + [f"- When {f['when']}: {f['tool_does']}. User sees: {f['user_sees']}"
-                                             for f in s["failure_behaviour"]]
-    L += ["", "### Why this shape (simpler options weighed first)"] + [
-        f"- {'CHOSEN' if w['chosen'] else 'rejected'} ({w['rung']}): {w['option']}: {w['reason']}" for w in s["why_this_shape"]]
-    L += ["", "### First release", f"- Path: {' -> '.join(s['first_release']['path'])}",
-          f"- Acceptance: {s['first_release']['acceptance']}"]
-    L += ["", "### Not in scope"] + ([f"- {n['item']} ({n['why']}; revisit when {n['revisit_when']})"
-                                      for n in s["non_goals"]] or ["- none listed"])
-    if s["decisions_for_sign_off"]:
-        L += ["", "### Decisions needing sign-off"] + [f"- {x}" for x in s["decisions_for_sign_off"]]
-    if s["open_questions"]:
-        L += ["", "### Open questions"] + [f"- {q}" for q in s["open_questions"]]
-    L += ["", "## For design", f"**Users:** {d['users']}", "", "### Surfaces to mock up"]
-    L += [f"- {x['name']} ({x['kind']}, {x['runs_on']}): {x['shows']}" for x in d["surfaces"]]
-    L += ["", "### What people must be able to do"] + [f"- {c}" for c in d["capabilities"]]
-    L += ["", "### States to draw"] + [f"- {x}" for x in d["states"]]
-    L += ["", "### Trust cues"] + [f"- {x}" for x in d["trust_cues"]]
-    if d["limits_to_respect"]:
-        L += ["", "### Limits the design must respect"] + [f"- {x}" for x in d["limits_to_respect"]]
-    if d["not_in_scope"]:
-        L += ["", "### Do not design"] + [f"- {x}" for x in d["not_in_scope"]]
-    return "\n".join(L) + "\n"
+def trace(arch, spec=None, brief=None, spec_path=None, brief_path=None):
+    """Check the architecture carries everything the spec and design brief decided. Returns (errors, warnings)."""
+    E, W = [], []
+    comps = {c.get("id"): c for c in arch.get("components") or [] if isinstance(c, dict)}
+    rec = arch.get("builds_on") or {}
+    for key, path in (("spec", spec_path), ("design_brief", brief_path)):
+        r = rec.get(key) or {}
+        if path and r.get("sha256") and r["sha256"] != sha256_file(path):
+            E.append(f"builds_on.{key}: {path} changed after this architecture was written; re-read it and update")
+    if spec:
+        needs = arch.get("needs") or []
+        rel1 = next((r for r in spec.get("releases") or [] if r.get("number") == 1), {})
+        for f in spec.get("features") or []:
+            if f.get("id") not in (rel1.get("features") or []):
+                continue
+            mine = [n for n in needs if n.get("feature") == f.get("id") or _norm(n.get("need")) == _norm(f.get("need"))]
+            if not mine:
+                E.append(f"spec feature {f.get('id')} ({f.get('title')}): no need in the architecture")
+            elif not any(n.get("met_by") for n in mine):
+                E.append(f"spec feature {f.get('id')}: its need is met by no component")
+        for r in spec.get("requirements") or []:
+            if not any(n.get("requirement") == r.get("id") or _norm(n.get("need")) == _norm(r.get("requirement")) for n in needs):
+                W.append(f"spec requirement {r.get('id')}: not carried as a need")
+        items = {_norm(s.get("item")) for s in arch.get("state") or []}
+        for d in spec.get("data") or []:
+            if _norm(d.get("item")) not in items:
+                E.append(f"spec data '{d.get('item')}': no state row (where it lives, one source of truth)")
+        models = [c for c in comps.values() if c.get("kind") == "model"]
+        for d in spec.get("decisions") or []:
+            if d.get("done_by") == "model" and not models:
+                E.append(f"spec decision {d.get('id')} is done by a model, but the architecture has no model component")
+        deferred = " ".join(_norm(x.get("item")) for x in arch.get("deferred") or [])
+        for n in spec.get("non_goals") or []:
+            if _norm(n.get("item")) not in deferred:
+                W.append(f"spec non-goal '{n.get('item')}': not in deferred (keep the cut visible)")
+        weighed = " ".join(_norm(x.get("option")) for x in arch.get("alternatives") or [])
+        for w in spec.get("why_this_shape") or []:
+            if _norm(w.get("option")) not in weighed:
+                W.append(f"option the spec weighed dropped from alternatives: '{w.get('option')}'")
+        acc = rel1.get("acceptance")
+        if acc and _norm(acc) not in _norm((arch.get("thin_path") or {}).get("done_test")):
+            W.append("thin_path.done_test: does not include the spec's release-1 acceptance test")
+    if brief:
+        names = {_norm(c.get("name")) for c in comps.values()}
+        screens_by = {c.get("screen") for c in comps.values() if c.get("screen")}
+        for sc in brief.get("screens") or []:
+            if sc.get("id") not in screens_by and _norm(sc.get("name")) not in names:
+                E.append(f"design screen {sc.get('id')} ({sc.get('name')}): no component draws it")
+        shown = " ".join(_norm(d.get("user_sees")) for d in arch.get("dependencies") or [])
+        for sc in brief.get("screens") or []:
+            for st in sc.get("states") or []:
+                if st.get("exact_text") and _norm(st["exact_text"]) not in shown:
+                    E.append(f"design state {sc.get('id')}-{st.get('key')}: no dependency fallback shows "
+                             f"\"{st['exact_text']}\" (put the exact text in user_sees)")
+    return E, W
 
 
 # Component kind -> architecture-map node kind (source, agent, code, check, human, output, store).
@@ -702,20 +759,31 @@ def _out(text, path):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    p = sub.add_parser("new"); p.add_argument("out"); p.add_argument("--project", default="my-project")
+    p = sub.add_parser("new"); p.add_argument("out"); p.add_argument("--project")
+    p.add_argument("--spec"); p.add_argument("--design"); p.add_argument("--mockup"); p.add_argument("--stack")
     p = sub.add_parser("check"); p.add_argument("file"); p.add_argument("--json", action="store_true")
+    p.add_argument("--spec"); p.add_argument("--design")
     p = sub.add_parser("render"); p.add_argument("file"); p.add_argument("-o", "--out")
     p = sub.add_parser("board"); p.add_argument("file"); p.add_argument("--prefix"); p.add_argument("--system")
     p.add_argument("-o", "--out")
-    p = sub.add_parser("handoff"); p.add_argument("file"); p.add_argument("-o", "--out", default="architecture-handoff")
     a = ap.parse_args(argv)
 
     if a.cmd == "new":
-        _out(json.dumps(blank(a.project), indent=2) + "\n", a.out)
+        if a.spec:
+            arch = from_spec(_load(a.spec), _load(a.design) if a.design else None, _load(a.stack) if a.stack else None,
+                             a.spec, a.design, a.mockup, a.stack, a.project)
+        else:
+            arch = blank(a.project or "my-project")
+        _out(json.dumps(arch, indent=2) + "\n", a.out)
         return 0
     arch = _load(a.file)
     if a.cmd == "check":
         r = check(arch)
+        if a.spec or a.design:
+            te, tw = trace(arch, _load(a.spec) if a.spec else None, _load(a.design) if a.design else None, a.spec, a.design)
+            r["errors"] += te
+            r["warnings"] += tw
+            r["ok"] = not r["errors"]
         if a.json:
             print(json.dumps(r, indent=2))
         else:
@@ -729,15 +797,6 @@ def main(argv=None):
     if a.cmd == "render":
         r = check(arch)
         _out(render(arch, r), a.out)
-        return 0 if r["ok"] else 1
-    if a.cmd == "handoff":
-        r = check(arch)
-        h = handoff(arch)
-        base = a.out[:-3] if a.out.endswith(".md") else a.out
-        _out(handoff_md(h), base + ".md")
-        _out(json.dumps(h, indent=2) + "\n", base + ".json")
-        if not r["ok"]:
-            print(f"warning: architecture check has {len(r['errors'])} errors; fix them before handing off", file=sys.stderr)
         return 0 if r["ok"] else 1
     if a.cmd == "board":
         _out(json.dumps(board_seed(arch, a.prefix, a.system), indent=2) + "\n", a.out)

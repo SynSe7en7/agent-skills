@@ -1,0 +1,546 @@
+{
+  "schema": "system-architecture/1",
+  "project": "Repair drop-in board",
+  "inputs": {
+    "problem": {
+      "summary": "At the weekly bike-repair drop-in, volunteers pick jobs from a paper pile; skilled fixers spend the first hour reading slips, and simple jobs wait behind hard ones.",
+      "source": "[Said] organiser interview"
+    },
+    "solution": {
+      "summary": "One phone page listing today's repair requests, each with a skill tag and a one-line plain summary of the owner's fault description.",
+      "source": "[Said] organiser"
+    },
+    "stack": {
+      "source": "stack.example.json",
+      "choices": {
+        "language": "Python",
+        "web": "Flask, server-rendered HTML",
+        "host": "serverless function host",
+        "database": "managed Postgres",
+        "model": "text model API via server-side client",
+        "scheduler": "host scheduler",
+        "secrets": "host secret store",
+        "tests": "pytest"
+      }
+    }
+  },
+  "goal": "Every volunteer can pick a job matching their skill within two minutes of arriving.",
+  "users": "Volunteer fixer (about 12 a session, own phone, weak wifi); Organiser (1, phone or laptop at the door)",
+  "scale": {
+    "users": "Volunteer fixer: about 12 a session; Organiser: 1",
+    "records": "about 30 requests a session",
+    "requests": "low: about 12 phones opening one page",
+    "stated_by": "user"
+  },
+  "needs": [
+    {
+      "id": "N1",
+      "need": "See today's open requests on a phone",
+      "from": "user",
+      "user_facing": true,
+      "feature": "F1",
+      "met_by": [
+        "app",
+        "db",
+        "today-s-jobs"
+      ]
+    },
+    {
+      "id": "N2",
+      "need": "See which skill each job needs",
+      "from": "user",
+      "user_facing": true,
+      "feature": "F2",
+      "met_by": [
+        "rules",
+        "today-s-jobs"
+      ]
+    },
+    {
+      "id": "N3",
+      "need": "Read a one-line plain summary of the fault",
+      "from": "user",
+      "user_facing": true,
+      "feature": "F3",
+      "met_by": [
+        "model-d2",
+        "today-s-jobs"
+      ]
+    },
+    {
+      "id": "N4",
+      "need": "Organiser enters a request in under a minute",
+      "from": "user",
+      "user_facing": true,
+      "feature": "F4",
+      "met_by": [
+        "add-a-job",
+        "app"
+      ]
+    },
+    {
+      "id": "N5",
+      "need": "Works on the venue's weak wifi",
+      "from": "constraint",
+      "user_facing": false,
+      "requirement": "R1",
+      "met_by": [
+        "today-s-jobs"
+      ]
+    },
+    {
+      "id": "N6",
+      "need": "Store owners' first names only, no phone numbers",
+      "from": "constraint",
+      "user_facing": false,
+      "requirement": "R2",
+      "met_by": [
+        "add-a-job",
+        "app"
+      ]
+    },
+    {
+      "id": "N7",
+      "need": "Page weight under 200 KB so it loads on weak wifi",
+      "from": "constraint",
+      "user_facing": false,
+      "requirement": "R3",
+      "met_by": [
+        "today-s-jobs"
+      ]
+    },
+    {
+      "id": "N8",
+      "need": "Model call: fault text fenced as data; reply length cap; reply escaped before display",
+      "from": "constraint",
+      "user_facing": false,
+      "requirement": "R4",
+      "met_by": [
+        "app"
+      ]
+    }
+  ],
+  "alternatives": [
+    {
+      "option": "Sort the paper slips into skill piles at the door",
+      "rung": "no-new-system",
+      "chosen": false,
+      "rejected_because": "fails N2: slips are unreadable and the organiser has no time at the door"
+    },
+    {
+      "option": "A shared spreadsheet with a skill column",
+      "rung": "existing-or-off-the-shelf",
+      "chosen": false,
+      "rejected_because": "fails N1 on phones for this group and cannot summarise the fault text (N3)"
+    },
+    {
+      "option": "One small web page with a request form and today's list",
+      "rung": "single-app",
+      "chosen": true,
+      "why": "lowest rung that meets every need"
+    }
+  ],
+  "components": [
+    {
+      "id": "add-a-job",
+      "name": "Add a job",
+      "kind": "ui",
+      "runs_on": "browser form",
+      "does": "Organiser types bike, owner first name, fault text",
+      "serves": [
+        "N4",
+        "N6"
+      ],
+      "without_it": "the organiser has no way to put a slip on the list",
+      "screen": "S1"
+    },
+    {
+      "id": "today-s-jobs",
+      "name": "Today's jobs",
+      "kind": "ui",
+      "runs_on": "browser",
+      "does": "Each open job: bike, skill level first, one-line summary or the owner's words with a badge",
+      "serves": [
+        "N1",
+        "N2",
+        "N3",
+        "N5",
+        "N7"
+      ],
+      "without_it": "volunteers have nothing to open",
+      "screen": "S2"
+    },
+    {
+      "id": "model-d2",
+      "name": "Summary writer",
+      "kind": "model",
+      "runs_on": "text model API (outside service)",
+      "does": "Write a one-line plain summary of the owner's fault text",
+      "serves": [
+        "N3"
+      ],
+      "without_it": "volunteers read the owner's raw fault text",
+      "decision": "D2"
+    },
+    {
+      "id": "app",
+      "name": "App server",
+      "kind": "api",
+      "runs_on": "serverless function host",
+      "does": "Takes the form, calls the rules and the summary writer once per job, saves the row, renders the list; holds all keys",
+      "serves": [
+        "N1",
+        "N4",
+        "N6",
+        "N8"
+      ],
+      "without_it": "keys would sit in the browser and form input would go unchecked"
+    },
+    {
+      "id": "rules",
+      "name": "Skill rules",
+      "kind": "code",
+      "runs_on": "serverless function host",
+      "does": "Keyword rules on the fault text set the skill level; the word list is a file the organiser can edit",
+      "serves": [
+        "N2"
+      ],
+      "without_it": "no skill level, so volunteers are back to reading every slip"
+    },
+    {
+      "id": "db",
+      "name": "Database",
+      "kind": "store",
+      "runs_on": "managed Postgres",
+      "does": "Holds today's jobs with skill level and saved summary",
+      "serves": [
+        "N1"
+      ],
+      "without_it": "the serverless host keeps no disk, so jobs vanish between requests"
+    }
+  ],
+  "stack_fit": [
+    {
+      "component": "add-a-job",
+      "uses": "Flask, server-rendered HTML",
+      "fits": "yes"
+    },
+    {
+      "component": "today-s-jobs",
+      "uses": "Flask, server-rendered HTML",
+      "fits": "yes"
+    },
+    {
+      "component": "app",
+      "uses": "Flask, server-rendered HTML",
+      "fits": "yes"
+    },
+    {
+      "component": "rules",
+      "uses": "Python",
+      "fits": "yes"
+    },
+    {
+      "component": "model-d2",
+      "uses": "text model API via server-side client",
+      "fits": "yes"
+    },
+    {
+      "component": "db",
+      "uses": "managed Postgres",
+      "fits": "partial",
+      "note": "free tier pauses after a week idle"
+    }
+  ],
+  "flows": [
+    {
+      "from": "add-a-job",
+      "to": "app",
+      "carries": "bike, owner first name, fault text",
+      "kind": "data"
+    },
+    {
+      "from": "app",
+      "to": "rules",
+      "carries": "fault text",
+      "kind": "data"
+    },
+    {
+      "from": "rules",
+      "to": "app",
+      "carries": "skill level and the rule that set it",
+      "kind": "data"
+    },
+    {
+      "from": "app",
+      "to": "model-d2",
+      "carries": "fault text fenced as data",
+      "kind": "data"
+    },
+    {
+      "from": "model-d2",
+      "to": "app",
+      "carries": "one-line summary (escaped, capped at 200 characters)",
+      "kind": "data"
+    },
+    {
+      "from": "app",
+      "to": "db",
+      "carries": "job row with skill level and summary or none",
+      "kind": "data"
+    },
+    {
+      "from": "today-s-jobs",
+      "to": "app",
+      "carries": "page request",
+      "kind": "control"
+    },
+    {
+      "from": "db",
+      "to": "app",
+      "carries": "today's jobs",
+      "kind": "data"
+    },
+    {
+      "from": "app",
+      "to": "today-s-jobs",
+      "carries": "rendered list under 200 KB",
+      "kind": "data"
+    }
+  ],
+  "trust_boundaries": [
+    {
+      "name": "Form",
+      "between": [
+        "add-a-job",
+        "app"
+      ],
+      "crosses": "organiser's typed text",
+      "check": "organiser passcode; length caps; name field keeps the first word only; no phone field"
+    },
+    {
+      "name": "Page",
+      "between": [
+        "today-s-jobs",
+        "app"
+      ],
+      "crosses": "requests from the public link",
+      "check": "read-only list endpoint, rate limit"
+    },
+    {
+      "name": "Model call",
+      "between": [
+        "app",
+        "model-d2"
+      ],
+      "crosses": "fault text out, summary back",
+      "check": "fault text fenced as data; reply length cap; reply escaped before display"
+    },
+    {
+      "name": "Database",
+      "between": [
+        "app",
+        "db"
+      ],
+      "crosses": "SQL over TLS",
+      "check": "server-only connection string, parameterised queries"
+    }
+  ],
+  "secrets": [
+    {
+      "name": "MODEL_API_KEY",
+      "used_by": [
+        "app"
+      ],
+      "lives_in": "host-secret-store",
+      "never_in": [
+        "browser",
+        "repo",
+        "logs"
+      ],
+      "if_leaked": "spend on the model account; revoke in the provider console, monthly cap set"
+    },
+    {
+      "name": "DATABASE_URL",
+      "used_by": [
+        "app"
+      ],
+      "lives_in": "host-secret-store",
+      "never_in": [
+        "browser",
+        "repo",
+        "logs"
+      ],
+      "if_leaked": "read and write of today's jobs; rotate the password"
+    },
+    {
+      "name": "ORGANISER_PASSCODE",
+      "used_by": [
+        "app"
+      ],
+      "lives_in": "host-secret-store",
+      "never_in": [
+        "browser",
+        "repo",
+        "logs"
+      ],
+      "if_leaked": "anyone can add jobs; change it"
+    }
+  ],
+  "state": [
+    {
+      "item": "repair requests",
+      "source_of_truth": "db",
+      "copies": [],
+      "lost_if": "database deleted; re-enter from slips"
+    },
+    {
+      "item": "saved summaries",
+      "source_of_truth": "db",
+      "copies": [],
+      "lost_if": "owner's words shown with the badge"
+    }
+  ],
+  "hosting": {
+    "target": "serverless function host plus managed Postgres, both free tier",
+    "checks": [
+      {
+        "limit": "timeout",
+        "value": "about 10 s per request on the free plan",
+        "fits": "yes",
+        "mitigation": "summary call capped at 6 s, made once at submit, never on page view",
+        "source": "host docs, to confirm at setup"
+      },
+      {
+        "limit": "cold_start",
+        "value": "1 to 3 s after idle",
+        "fits": "yes",
+        "mitigation": "loading state on the list; page under 200 KB",
+        "source": "measured on first deploy"
+      },
+      {
+        "limit": "disk",
+        "value": "read-only except a temp folder that is wiped",
+        "fits": "yes",
+        "mitigation": "every job goes straight to the database",
+        "source": "host docs, to confirm at setup"
+      },
+      {
+        "limit": "db_connections",
+        "value": "small direct-connection limit; pooler offered",
+        "fits": "unknown",
+        "mitigation": "use the pooled connection string",
+        "source": "database docs, to confirm at setup"
+      },
+      {
+        "limit": "sleep",
+        "value": "free database pauses after about a week idle",
+        "fits": "no",
+        "mitigation": "health check page shows paused; organiser opens it the day before a session",
+        "source": "database docs, to confirm at setup"
+      }
+    ]
+  },
+  "dependencies": [
+    {
+      "component": "model-d2",
+      "name": "Text model API",
+      "failures": [
+        "down",
+        "slow",
+        "wrong",
+        "quota"
+      ],
+      "fallback": "show the owner's first 80 characters with the badge",
+      "user_sees": "badge: summary unavailable, showing owner's words",
+      "timeout_s": 6
+    },
+    {
+      "name": "Database",
+      "component": "db",
+      "failures": [
+        "down",
+        "slow",
+        "paused"
+      ],
+      "timeout_s": 5,
+      "fallback": "list shows its error state; the form keeps what was typed",
+      "user_sees": "Couldn't get today's jobs."
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D1",
+      "choice": "Write the summary once when the job is added and save it",
+      "why": "keeps page views off the model and inside the timeout; 30 calls a session at most",
+      "would_change_if": "owners edit their fault text after it is entered",
+      "reversal_cost": "low",
+      "components": [
+        "model-d2",
+        "app"
+      ]
+    },
+    {
+      "id": "D2",
+      "choice": "Managed Postgres as the only store",
+      "why": "the serverless host keeps no disk; one source of truth",
+      "would_change_if": "the group runs it on one laptop with no hosting",
+      "reversal_cost": "medium",
+      "components": [
+        "db"
+      ]
+    },
+    {
+      "id": "D3",
+      "choice": "Skill level by keyword rules in code; the model only writes the summary",
+      "why": "exact, explainable and editable by the organiser",
+      "would_change_if": "rules miss more than 1 in 5 jobs on real slips",
+      "reversal_cost": "low",
+      "components": [
+        "rules"
+      ]
+    },
+    {
+      "id": "D4",
+      "choice": "Passcode on the form, no accounts; the list is a public read-only link",
+      "why": "one organiser, 12 readers; claiming is out of scope",
+      "would_change_if": "job claiming comes back (more than 25 volunteers)",
+      "reversal_cost": "low",
+      "components": [
+        "add-a-job",
+        "app"
+      ]
+    }
+  ],
+  "thin_path": {
+    "steps": [
+      "add-a-job",
+      "app",
+      "db",
+      "app",
+      "today-s-jobs"
+    ],
+    "done_test": "Enter the five sample slips, open the list on a phone in a clean browser and see each job with its skill tag and summary or the owner's words"
+  },
+  "deferred": [
+    {
+      "item": "Volunteer sign-in and job claiming",
+      "why_not_now": "volunteers call out jobs in the room",
+      "bring_back_when": "more than 25 volunteers a session"
+    }
+  ],
+  "open_questions": [
+    "Does the venue wifi block any hosting domains?"
+  ],
+  "builds_on": {
+    "spec": {
+      "path": "product-spec.json",
+      "sha256": "8cbef8ff92b7d787f45278181aa1b44ea5bab9d2f2187b3afe282215445a22e8"
+    },
+    "design_brief": {
+      "path": "design-brief.json",
+      "sha256": "fe40083005cb40323e8ac4a7db8215f0d0c571bd193860756154f0814f540996"
+    },
+    "mockup": "../../usable-by-design/examples/mockup"
+  }
+}

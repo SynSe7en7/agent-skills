@@ -1,6 +1,6 @@
 # Product spec: Repair drop-in board
 Version 1 | 2026-12-02 | Status: draft
-Builds on: architecture hand-off `architecture-handoff.json`
+Builds on: problem brief `problem-brief.json`
 
 Generated from `product-spec.json`. Change the JSON and re-render; do not edit this page.
 
@@ -60,6 +60,12 @@ Need: Organiser enters a request in under a minute. Without it: nothing reaches 
 - **F4-A1** (manual) Given an empty list, when the organiser enters bike, first name and fault text from a sample slip, then the job shows on today's list within 60 seconds of starting. Check: Open the form on a phone; Start a timer and type the first sample slip; Press Add; Open the list and stop the timer when the job shows
 - **F4-A2** (automated) Given a fault text of 2,000 characters and an empty first name, when the form is submitted, then the empty name is refused with a message naming the field, and the long text is kept whole. Check: `python3 -m pytest tests/test_form.py -q`
 
+## Screens (the fewest that do the job)
+| Id | Screen | Kind | Who | Shows | Features |
+|---|---|---|---|---|---|
+| S1 | Add a job | form | U2 | Organiser types bike, owner first name, fault text | F4 |
+| S2 | Today's jobs | view | U1 | Each open job: bike, skill level first, one-line summary or the owner's words with a badge | F1, F2, F3 |
+
 ## Cut list (non-goals)
 | Item | Why | Revisit when |
 |---|---|---|
@@ -73,17 +79,18 @@ Need: Organiser enters a request in under a minute. Without it: nothing reaches 
 | D3 | Which job each volunteer takes | person | volunteers agree jobs out loud in the room; claiming is out of scope |  | volunteers choose in the room | F1 |
 
 ## Data it reads and writes
-| Item | Reads/writes | Source | Kept in | Sensitivity | Handling | If lost |
-|---|---|---|---|---|---|---|
-| repair requests | both | organiser via the form | Database | personal | owner first name only, no phone numbers; visible to anyone with the list link; deleted after 30 days | database deleted; re-enter from slips |
-| saved summaries | writes | summary writer | Database | internal |  | regenerated on next view, or owner's words shown |
+| Item | Reads/writes | Source | Sensitivity | Handling | If lost |
+|---|---|---|---|---|---|
+| repair requests | both | organiser via the form | personal | owner first name only, no phone numbers; visible to anyone with the list link; deleted after 30 days | database deleted; re-enter from slips |
+| saved summaries | writes | summary writer | internal |  | regenerated on next view, or owner's words shown |
 
 ## Requirements (non-functional)
 | Id | Requirement | From | Test |
 |---|---|---|---|
-| R1 | Works on the venue's weak wifi | system need N5 | open the list on a throttled 3G profile; first view in under 4 s |
-| R2 | Page weight under 200 KB so it loads on weak wifi | constraint | python3 -m pytest tests/test_page_weight.py -q (total transfer under 200 KB) |
-| R3 | Model call: fault text fenced as data; reply length cap; reply escaped before display | constraint | python3 -m pytest tests/test_model_fencing.py -q (injection sample stays data; reply escaped, capped at 200 characters) |
+| R1 | Works on the venue's weak wifi | constraint | open the list on a throttled 3G profile; first view in under 4 s |
+| R2 | Store owners' first names only, no phone numbers | constraint | python3 -m pytest tests/test_form_fields.py -q (form has no phone field; name field keeps the first word only) |
+| R3 | Page weight under 200 KB so it loads on weak wifi | derived from R1 | python3 -m pytest tests/test_page_weight.py -q (total transfer under 200 KB) |
+| R4 | Model call: fault text fenced as data; reply length cap; reply escaped before display | safety | python3 -m pytest tests/test_model_fencing.py -q (injection sample stays data; reply escaped, capped at 200 characters) |
 
 ## Failure and edge cases
 | Id | Kind | When | Tool does | User sees | Test |
@@ -93,7 +100,7 @@ Need: Organiser enters a request in under a minute. Without it: nothing reaches 
 | E3 | edge | fault text over 2,000 characters or written in another language | summary writer gets the first 2,000 characters; the summary is asked for in English | the one-line summary as usual | python3 -m pytest tests/test_summary.py -q -k long |
 
 ## Releases
-- **Release 1:** F1, F2, F3, F4; path Request form -> Database -> Skill rules -> Today list. Done when: Enter the five sample slips, open the list on a phone in a clean browser and see each job with its skill tag and summary or the owner's words
+- **Release 1:** F1, F2, F3, F4; path S1 Add a job -> S2 Today's jobs. Done when: Enter the five sample slips, open the list on a phone in a clean browser and see each job with its skill tag and summary or the owner's words
 
 ## Decisions for sign-off
 - Store owners' first names only, no phone numbers

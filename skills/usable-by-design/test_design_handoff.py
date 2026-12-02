@@ -17,7 +17,6 @@ import design_handoff as dh  # noqa: E402
 
 EX = os.path.join(HERE, "examples")
 SPEC = os.path.join(EX, "product-spec.json")
-HANDOFF = os.path.join(EX, "architecture-handoff.json")
 UI = os.path.join(EX, "05-ui-spec.md")
 MOCK = os.path.join(EX, "mockup")
 
@@ -31,8 +30,8 @@ def rules(rep, severity=None):
 
 
 class TestBrief(unittest.TestCase):
-    def test_draft_from_spec_and_handoff(self):
-        b = dh.draft_brief(dh.load(SPEC), dh.load(HANDOFF), dh.parse_ui_spec(UI), SPEC, HANDOFF, UI)
+    def test_draft_from_spec_alone(self):
+        b = dh.draft_brief(dh.load(SPEC), dh.parse_ui_spec(UI), SPEC, UI)
         self.assertEqual([s["id"] for s in b["screens"]], ["S1", "S2"])
         s1, s2 = b["screens"]
         self.assertEqual([x["key"] for x in s1["states"]], ["normal", "error", "done"])  # a form gets form states
@@ -43,12 +42,19 @@ class TestBrief(unittest.TestCase):
         self.assertEqual(b["words"][0], {"on_screen": "Job", "replaces": "Request"})
         self.assertTrue(b["ten_second_moment"].startswith("Today's jobs"))
         self.assertIn("Volunteer sign-in and job claiming", b["not_in_scope"])
+        self.assertEqual(s2["runs_on"], "own phone, weak wifi")  # the screen's user, from the spec
         self.assertFalse(dh.lint_brief(b, dh.load(SPEC), SPEC)["ok"])  # TODOs left to fill
+
+    def test_spec_without_screens_gets_one_screen_to_fix(self):
+        spec = dh.load(SPEC); spec["screens"] = []
+        b = dh.draft_brief(spec)
+        self.assertEqual(len(b["screens"]), 1)
+        self.assertIn("add them to the spec", b["screens"][0]["merge_note"])
 
     def test_needs_a_person_state_when_model_hands_off(self):
         spec = dh.load(SPEC)
         spec["decisions"][1]["handoff_rule"] = "unsure summaries go to the organiser's review list"
-        b = dh.draft_brief(spec, dh.load(HANDOFF))
+        b = dh.draft_brief(spec)
         self.assertIn("needs-a-person", [x["key"] for x in b["screens"][1]["states"]])
 
     def test_filled_example_lints_clean(self):

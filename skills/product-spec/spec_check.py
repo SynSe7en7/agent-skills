@@ -4,11 +4,15 @@
 The spec lives in one JSON file (schema "product-spec/1"). The readable page is rendered
 from it, so the two never disagree. Standard-library Python only.
 
+The spec is the first planning step: it reads only what discovery found (the problem and the
+proposed solution, optionally written down as a problem brief). The design mock-up and the system
+architecture come after it and read the spec.
+
 Commands:
-  init    --handoff architecture-handoff.json --project NAME --out product-spec.json
-          Prefill a draft from the architecture hand-off (or a blank draft without one).
+  init    [--brief problem-brief.json] --project NAME --out product-spec.json
+          Prefill a draft from the problem brief (or a blank draft without one).
           Every gap is a "TODO" that `check` reports as a blocker until it is filled.
-  check   product-spec.json [--handoff architecture-handoff.json] [--report FILE]
+  check   product-spec.json [--brief problem-brief.json] [--report FILE]
           Rule check. Prints findings, writes a JSON report if asked.
           Exit 0 = no blocker, 1 = blockers, 2 = the file could not be read.
   render  product-spec.json [--out product-spec.md]
@@ -29,7 +33,8 @@ import re
 import sys
 
 SCHEMA = "product-spec/1"
-HANDOFF_SCHEMA = "system-architecture-handoff/1"
+BRIEF_SCHEMA = "problem-brief/1"
+SCREEN_KINDS = ("form", "view", "message")
 DONE_BY = ("code", "model", "person")
 TEST_KINDS = ("automated", "manual", "review")
 PRIORITIES = ("must", "should", "could")
@@ -96,7 +101,7 @@ def _contains(hay_items, needle):
 def blank_spec(project):
     return {
         "schema": SCHEMA, "project": project, "date": _today(), "version": 1, "status": "draft",
-        "builds_on": {"architecture_handoff": None, "discovery": []},
+        "builds_on": {"problem_brief": None, "discovery": []},
         "problem": {"summary": TODO, "evidence": [{"text": TODO, "source": TODO}]},
         "solution": {"summary": TODO, "source": TODO},
         "goal": TODO,
@@ -106,6 +111,7 @@ def blank_spec(project):
         "success_measures": [{"id": "M1", "measure": TODO, "baseline": TODO, "target": TODO,
                               "how_measured": TODO, "source": TODO}],
         "features": [],
+        "screens": [],
         "non_goals": [],
         "data": [],
         "decisions": [],
@@ -119,42 +125,37 @@ def blank_spec(project):
     }
 
 
-def init_spec(project, handoff=None, handoff_path=None):
+def init_spec(project, brief=None, brief_path=None):
+    """Prefill from a problem brief (schema problem-brief/1): what discovery found, nothing designed yet."""
     spec = blank_spec(project)
-    if not handoff:
+    if not brief:
         spec["features"] = [_feature_stub("F1", [], TODO)]
         return spec
-    s = handoff.get("spec_step", {})
-    spec["project"] = project or handoff.get("project", TODO)
-    if handoff_path:
-        spec["builds_on"]["architecture_handoff"] = {"path": handoff_path, "sha256": sha256_file(handoff_path)}
-    prob, sol = s.get("problem", {}), s.get("solution", {})
+    spec["project"] = project or brief.get("project", TODO)
+    if brief_path:
+        spec["builds_on"]["problem_brief"] = {"path": brief_path, "sha256": sha256_file(brief_path)}
+    prob, sol = brief.get("problem", {}), brief.get("solution", {})
     spec["problem"] = {"summary": prob.get("summary") or TODO,
-                       "evidence": [{"text": prob.get("summary") or TODO, "source": prob.get("source") or TODO}]}
+                       "evidence": [dict(e) for e in prob.get("evidence", [])]
+                       or [{"text": prob.get("summary") or TODO, "source": prob.get("source") or TODO}]}
     spec["solution"] = {"summary": sol.get("summary") or TODO, "source": sol.get("source") or TODO}
-    spec["goal"] = s.get("goal") or TODO
-    spec["why_this_shape"] = [dict(w) for w in s.get("why_this_shape", [])]
-    spec["users"][0]["role"] = s.get("users") or TODO
-    caps = s.get("capabilities", [])
-    spec["features"] = [_feature_stub(f"F{i}", [c.get("id")], c.get("need", TODO)) for i, c in enumerate(caps, 1)]
-    for i, n in enumerate(s.get("system_needs", []), 1):
-        spec["requirements"].append({"id": f"R{i}", "requirement": n.get("need", TODO), "from": f"system need {n.get('id')}",
-                                     "test": TODO})
-    base = len(spec["requirements"])
-    for i, c in enumerate(s.get("constraints", []), 1):
-        spec["requirements"].append({"id": f"R{base + i}", "requirement": c, "from": "constraint", "test": TODO})
-    spec["data"] = [{"item": d.get("item", TODO), "direction": TODO, "source": TODO, "kept_in": d.get("kept_in", TODO),
-                     "sensitivity": TODO, "lost_if": d.get("lost_if", TODO)} for d in s.get("data", [])]
-    spec["failure_cases"] = [{"id": f"E{i}", "kind": "failure", "when": f.get("when", TODO),
-                              "tool_does": f.get("tool_does", TODO), "user_sees": f.get("user_sees", TODO), "test": TODO}
-                             for i, f in enumerate(s.get("failure_behaviour", []), 1)]
-    fr = s.get("first_release", {})
-    spec["releases"] = [{"number": 1, "features": [f["id"] for f in spec["features"]], "path": fr.get("path", []),
-                         "acceptance": fr.get("acceptance") or TODO}]
+    spec["goal"] = brief.get("goal") or TODO
+    spec["why_this_shape"] = [dict(w) for w in brief.get("options_weighed", [])]
+    users = brief.get("users") or []
+    if users:
+        keys = ("role", "trigger", "job", "done_when", "skill_level", "device", "how_many")
+        spec["users"] = [dict({"id": u.get("id") or f"U{i}"}, **{k: u.get(k) or TODO for k in keys})
+                         for i, u in enumerate(users, 1)]
+    needs = brief.get("needs", [])
+    spec["features"] = [_feature_stub(f"F{i}", [n.get("id")], n.get("need", TODO)) for i, n in enumerate(needs, 1)]
+    for i, c in enumerate(brief.get("constraints", []), 1):
+        spec["requirements"].append({"id": f"R{i}", "requirement": c, "from": "constraint", "test": TODO})
+    spec["releases"] = [{"number": 1, "features": [f["id"] for f in spec["features"]], "path": [],
+                         "acceptance": brief.get("first_release_acceptance") or TODO}]
     spec["non_goals"] = [{"item": n.get("item", TODO), "why": n.get("why", TODO), "revisit_when": n.get("revisit_when", TODO)}
-                         for n in s.get("non_goals", [])]
-    spec["decisions_for_sign_off"] = list(s.get("decisions_for_sign_off", []))
-    spec["open_questions"] = [{"question": q, "owner": TODO, "blocks": []} for q in s.get("open_questions", [])]
+                         for n in brief.get("non_goals", [])]
+    spec["decisions_for_sign_off"] = list(brief.get("decisions_for_sign_off", []))
+    spec["open_questions"] = [{"question": q, "owner": TODO, "blocks": []} for q in brief.get("open_questions", [])]
     return spec
 
 
@@ -188,7 +189,7 @@ def _ids(items, key="id"):
     return [x.get(key) for x in items if isinstance(x, dict)]
 
 
-def check_spec(spec, handoff=None, handoff_path=None):
+def check_spec(spec, brief=None, brief_path=None):
     """Return a report dict: {"ok", "blockers", "majors", "minors", "findings", "counts"}."""
     F = Findings()
     if spec.get("schema") != SCHEMA:
@@ -378,16 +379,44 @@ def check_spec(spec, handoff=None, handoff_path=None):
             if cw and tw and len(cw & tw) >= max(2, (len(cw) + 1) // 2):
                 F.add("major", "C3", f.get("id", "?"), f"feature looks like a cut item ('{c[:60]}'): keep it cut or say what changed")
 
+    # Screens: where each person does their job. The design step draws exactly these, no more.
+    screens = spec.get("screens") or []
+    if not screens and feats:
+        F.add("major", "SC1", "screens", "no screens: name where each user does their job (fewest that work), so design draws only those")
+    on_screen = set()
+    for sc in screens:
+        sid = sc.get("id", "?")
+        if sid in seen:
+            F.add("blocker", "S3", sid, "id used more than once")
+        seen.add(sid)
+        if sc.get("kind") not in SCREEN_KINDS:
+            F.add("major", "SC2", sid, f"kind must be one of {SCREEN_KINDS}")
+        for k in ("name", "shows"):
+            if not _s(sc.get(k)).strip():
+                F.add("major", "SC2", sid, f"screen has no {k}")
+        if sc.get("user") and sc.get("user") not in user_ids:
+            F.add("blocker", "S3", sid, f"user {sc.get('user')!r} is not a listed user")
+        if not sc.get("serves"):
+            F.add("major", "SC3", sid, "screen serves no feature: merge it or cut it")
+        for fid in sc.get("serves") or []:
+            if fid not in feat_ids:
+                F.add("blocker", "S3", sid, f"feature {fid!r} does not exist")
+            on_screen.add(fid)
+    if screens:
+        for f in feats:
+            if f.get("release") == 1 and f.get("id") not in on_screen and not f.get("no_screen"):
+                F.add("major", "SC4", f.get("id", "?"), "release-1 feature is on no screen (set no_screen: true if it has none)")
+
     # Open questions
     for q in spec.get("open_questions", []) or []:
         if not _s(q.get("owner")).strip():
             F.add("minor", "Q1", _s(q.get("question"))[:60], "open question has no owner")
 
-    # Traceability to the architecture hand-off
-    if handoff is not None:
-        _trace(spec, handoff, handoff_path, F)
-    elif (spec.get("builds_on") or {}).get("architecture_handoff"):
-        F.add("minor", "T0", "builds_on", "spec builds on an architecture hand-off but none was given to check against")
+    # Traceability to the problem brief
+    if brief is not None:
+        _trace(spec, brief, brief_path, F)
+    elif (spec.get("builds_on") or {}).get("problem_brief"):
+        F.add("minor", "T0", "builds_on", "spec builds on a problem brief but none was given to check against")
 
     # Sign-off
     so = spec.get("sign_off") or {}
@@ -404,49 +433,42 @@ def check_spec(spec, handoff=None, handoff_path=None):
             "minors": F.count("minor"), "counts": counts, "findings": F.items}
 
 
-def _trace(spec, handoff, handoff_path, F):
-    if handoff.get("schema") != HANDOFF_SCHEMA:
-        F.add("blocker", "T0", "handoff", f"hand-off schema is {handoff.get('schema')!r}, expected {HANDOFF_SCHEMA!r}")
+def _trace(spec, brief, brief_path, F):
+    if brief.get("schema") != BRIEF_SCHEMA:
+        F.add("blocker", "T0", "brief", f"brief schema is {brief.get('schema')!r}, expected {BRIEF_SCHEMA!r}")
         return
-    s = handoff.get("spec_step", {})
-    rec = (spec.get("builds_on") or {}).get("architecture_handoff") or {}
-    if handoff_path and rec.get("sha256") and rec.get("sha256") != sha256_file(handoff_path):
-        F.add("blocker", "T5", "builds_on", "the architecture hand-off changed after this spec was written: re-read it, update the spec, then `hash` it again")
+    rec = (spec.get("builds_on") or {}).get("problem_brief") or {}
+    if brief_path and rec.get("sha256") and rec.get("sha256") != sha256_file(brief_path):
+        F.add("blocker", "T5", "builds_on", "the problem brief changed after this spec was written: re-read it, update the spec, then `hash` it again")
     feats = spec.get("features", []) or []
     covered = {c for f in feats for c in (f.get("capabilities") or [])}
-    for c in s.get("capabilities", []):
-        if c.get("id") not in covered:
-            F.add("blocker", "T1", c.get("id", "?"), f"capability '{c.get('need')}' has no feature")
+    cut = " ".join(_s(n.get("item")) for n in spec.get("non_goals", []) or [])
+    for n in brief.get("needs", []):
+        if n.get("id") not in covered and not _contains([cut], n.get("need", "")):
+            F.add("blocker", "T1", n.get("id", "?"), f"need '{n.get('need')}' has no feature (or move it to the cut list)")
     reqs = [r.get("requirement", "") for r in spec.get("requirements", []) or []]
-    for n in s.get("system_needs", []):
-        if not _contains(reqs, n.get("need", "")) and not any(n.get("id", "#") in _s(r.get("from")) for r in spec.get("requirements", []) or []):
-            F.add("major", "T6", n.get("id", "?"), f"system need '{n.get('need')}' is not a requirement")
-    for c in s.get("constraints", []):
+    for c in brief.get("constraints", []):
         if not _contains(reqs, c):
             F.add("major", "T6", "constraints", f"constraint not carried as a requirement: '{c[:70]}'")
     ng = [n.get("item", "") for n in spec.get("non_goals", []) or []]
-    for n in s.get("non_goals", []):
+    for n in brief.get("non_goals", []):
         if not _contains(ng, n.get("item", "")):
-            F.add("major", "T2", "non_goals", f"architecture non-goal dropped: '{n.get('item')}'")
-    whens = [e.get("when", "") for e in spec.get("failure_cases", []) or []]
-    for fb in s.get("failure_behaviour", []):
-        if not _contains(whens, fb.get("when", "")):
-            F.add("major", "T3", "failure_cases", f"failure behaviour not carried: '{fb.get('when')}'")
+            F.add("major", "T2", "non_goals", f"non-goal from discovery dropped: '{n.get('item')}'")
     r1 = next((r for r in spec.get("releases", []) or [] if r.get("number") == 1), {})
-    acc = (s.get("first_release") or {}).get("acceptance")
+    acc = brief.get("first_release_acceptance")
     if acc and not _contains([r1.get("acceptance", "")], acc):
-        F.add("major", "T4", "release 1", "release 1 acceptance differs from the architecture's first-release test (keep it, add to it)")
+        F.add("major", "T4", "release 1", "release 1 acceptance differs from the brief's first-release test (keep it, add to it)")
     qs = [q.get("question", "") for q in spec.get("open_questions", []) or []]
     resolved = " ".join(_s(a.get("text")) for a in spec.get("assumptions", []) or [])
-    for q in s.get("open_questions", []):
+    for q in brief.get("open_questions", []):
         if not _contains(qs, q) and _norm(q)[:30] not in _norm(resolved):
-            F.add("minor", "T7", "open_questions", f"architecture open question dropped: '{q[:70]}'")
+            F.add("minor", "T7", "open_questions", f"open question from discovery dropped: '{q[:70]}'")
     kept = [_s(w.get("option")) for w in spec.get("why_this_shape", []) or []]
-    for w in s.get("why_this_shape", []):
+    for w in brief.get("options_weighed", []):
         if not _contains(kept, w.get("option", "")):
-            F.add("major", "T9", "why_this_shape", f"simpler option weighed by the architecture dropped: '{_s(w.get('option'))[:60]}'")
+            F.add("major", "T9", "why_this_shape", f"simpler option weighed in discovery dropped: '{_s(w.get('option'))[:60]}'")
     signs = spec.get("decisions_for_sign_off", []) or []
-    for d in s.get("decisions_for_sign_off", []):
+    for d in brief.get("decisions_for_sign_off", []):
         if not _contains(signs, d):
             F.add("major", "T8", "decisions_for_sign_off", f"sign-off decision dropped: '{d[:70]}'")
 
@@ -464,11 +486,11 @@ def render_markdown(spec, report=None):
     L = []
     so = spec.get("sign_off") or {}
     b = spec.get("builds_on") or {}
-    ah = b.get("architecture_handoff") or {}
+    pb = b.get("problem_brief") or {}
     L.append(f"# Product spec: {spec.get('project')}")
     L.append(f"Version {spec.get('version')} | {spec.get('date')} | Status: {spec.get('status')}"
              + (f" (signed by {so.get('by')}, {so.get('where')})" if so.get("by") else ""))
-    L.append(f"Builds on: architecture hand-off {'`' + ah.get('path') + '`' if ah.get('path') else 'none'}"
+    L.append(f"Builds on: problem brief {'`' + pb.get('path') + '`' if pb.get('path') else 'none'}"
              + (f"; discovery {', '.join(b.get('discovery') or [])}" if b.get("discovery") else ""))
     L.append("\nGenerated from `product-spec.json`. Change the JSON and re-render; do not edit this page.\n")
     if report is not None:
@@ -500,14 +522,18 @@ def render_markdown(spec, report=None):
             how = f"`{a.get('check')}`" if a.get("kind") == "automated" else "; ".join(a.get("steps") or [])
             L.append(f"- **{a.get('id')}** ({a.get('kind')}) Given {_s(a.get('given'))}, when {_s(a.get('when'))}, "
                      f"then {_s(a.get('then'))}. Check: {how}")
+    if spec.get("screens"):
+        L.append("\n## Screens (the fewest that do the job)\n" + _table(["Id", "Screen", "Kind", "Who", "Shows", "Features"],
+                 [[x.get("id"), x.get("name"), x.get("kind"), x.get("user"), x.get("shows"), ", ".join(x.get("serves") or [])]
+                  for x in spec["screens"]]))
     L.append("\n## Cut list (non-goals)\n" + _table(["Item", "Why", "Revisit when"],
              [[n.get("item"), n.get("why"), n.get("revisit_when")] for n in spec.get("non_goals") or []]))
     L.append("\n## Who does what: code, model, person\n" + _table(
         ["Id", "Decision", "Done by", "Why", "If it fails or is unsure", "Hand-off rule", "Feature"],
         [[d.get("id"), d.get("decision"), d.get("done_by"), d.get("why"), d.get("fallback", ""), d.get("handoff_rule", ""),
           d.get("feature", "")] for d in spec.get("decisions") or []]))
-    L.append("\n## Data it reads and writes\n" + _table(["Item", "Reads/writes", "Source", "Kept in", "Sensitivity", "Handling", "If lost"],
-             [[d.get("item"), d.get("direction"), d.get("source"), d.get("kept_in"), d.get("sensitivity"), d.get("handling", ""),
+    L.append("\n## Data it reads and writes\n" + _table(["Item", "Reads/writes", "Source", "Sensitivity", "Handling", "If lost"],
+             [[d.get("item"), d.get("direction"), d.get("source"), d.get("sensitivity"), d.get("handling", ""),
                d.get("lost_if")] for d in spec.get("data") or []]))
     L.append("\n## Requirements (non-functional)\n" + _table(["Id", "Requirement", "From", "Test"],
              [[r.get("id"), r.get("requirement"), r.get("from"), r.get("test")] for r in spec.get("requirements") or []]))
@@ -560,11 +586,11 @@ def draft_tickets(spec):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    a = sub.add_parser("init"); a.add_argument("--handoff"); a.add_argument("--project", default="")
+    a = sub.add_parser("init"); a.add_argument("--brief"); a.add_argument("--project", default="")
     a.add_argument("--out", default="product-spec.json"); a.add_argument("--force", action="store_true")
-    c = sub.add_parser("check"); c.add_argument("spec"); c.add_argument("--handoff"); c.add_argument("--report")
+    c = sub.add_parser("check"); c.add_argument("spec"); c.add_argument("--brief"); c.add_argument("--report")
     c.add_argument("--quiet", action="store_true")
-    r = sub.add_parser("render"); r.add_argument("spec"); r.add_argument("--out"); r.add_argument("--handoff")
+    r = sub.add_parser("render"); r.add_argument("spec"); r.add_argument("--out"); r.add_argument("--brief")
     t = sub.add_parser("tickets"); t.add_argument("spec"); t.add_argument("--out")
     h = sub.add_parser("hash"); h.add_argument("file")
     args = ap.parse_args(argv)
@@ -574,8 +600,8 @@ def main(argv=None):
     if args.cmd == "init":
         if os.path.exists(args.out) and not args.force:
             print(f"{args.out} exists; pass --force to replace it", file=sys.stderr); return 2
-        ho = load(args.handoff) if args.handoff else None
-        spec = init_spec(args.project or (ho or {}).get("project", ""), ho, args.handoff)
+        ho = load(args.brief) if args.brief else None
+        spec = init_spec(args.project or (ho or {}).get("project", ""), ho, args.brief)
         _write(args.out, json.dumps(spec, indent=2) + "\n")
         todos = len([1 for _ in _iter_todos(spec)])
         print(f"Wrote {args.out}: {len(spec['features'])} feature stubs, {todos} TODOs to fill")
@@ -585,8 +611,8 @@ def main(argv=None):
     except (OSError, ValueError) as e:
         print(f"Cannot read spec: {e}", file=sys.stderr); return 2
     if args.cmd == "check":
-        ho = load(args.handoff) if args.handoff else None
-        rep = check_spec(spec, ho, args.handoff)
+        ho = load(args.brief) if args.brief else None
+        rep = check_spec(spec, ho, args.brief)
         if args.report:
             _write(args.report, json.dumps(rep, indent=2) + "\n")
         if not args.quiet:
@@ -597,8 +623,8 @@ def main(argv=None):
                 print(f"  [{x['severity']}] {x['rule']} {x['where']}: {x['message']}")
         return 0 if rep["ok"] else 1
     if args.cmd == "render":
-        ho = load(args.handoff) if args.handoff else None
-        md = render_markdown(spec, check_spec(spec, ho, args.handoff))
+        ho = load(args.brief) if args.brief else None
+        md = render_markdown(spec, check_spec(spec, ho, args.brief))
         if args.out:
             _write(args.out, md); print(f"Wrote {args.out}")
         else:

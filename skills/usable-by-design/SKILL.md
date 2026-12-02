@@ -19,7 +19,7 @@ Works on any product, for any audience. Needs no other skill and no connector; d
 
 Goal-first. The spec states outcomes and tests, not a component list; the builder chooses how. Keep each mode to what changes the result. If a section below doesn't apply, skip it and say so in one line. No invented facts: anything about the users that nobody said and no data shows is marked `[Assumption]` and listed as a question for whoever can answer it.
 
-## Short form (when the whole job has hours, not weeks)
+## Short form (when the whole job is small)
 
 Say "short form". In plan mode, skip the reference-pattern search and write only the user and job line, the ten-second moment, the key states, the second visit and four or five done-tests, into the build plan or a half-page `05-ui-spec.md` (it says `Form: short`). In design hand-off mode, cut the brief to the main screen (its normal state plus each fallback state with exact text) and the form, if there is one, before drawing; the check then covers just those. Keep review mode, cut to 5 to 10 minutes: screenshots of the main screen and the second-visit flow, a cold look by a second model, and the done-tests.
 
@@ -117,7 +117,7 @@ Show the person the user/job line, the ten-second moment and the done-tests, and
 
 ## Design hand-off mode
 
-Runs after the product spec is agreed and before the build. The point is to see the solution before anyone builds it, cheaply, and to make sure what is drawn is what the spec says: every screen the job needs, every state it can be in, the user's words, and nothing extra. Simple is the bar: the fewest screens and controls that let this audience do the job.
+Runs after the product spec is agreed and before the system architecture (order: spec -> mock-up -> architecture -> build), so the architecture is designed for what people will actually see. The point is to see the solution before anyone builds it, cheaply, and to make sure what is drawn is what the spec says: every screen the job needs, every state it can be in, the user's words, and nothing extra. Simple is the bar: the fewest screens and controls that let this audience do the job.
 
 ### What Claude Design is and how to reach it
 
@@ -132,10 +132,10 @@ Checked against the product's own pages and the tools in a live session (Decembe
 
 ### Steps
 
-1. **Inputs.** `product-spec.json` (from `product-spec`), `architecture-handoff.json` (its `design_step` lists every surface, the states with their exact fallback banner and badge text, trust cues, limits and what not to design), and `05-ui-spec.md` from plan mode if it ran (words, ten-second moment, usability done-tests). No `05-ui-spec.md`? Run plan mode's short form first; the brief needs the user's words and the ten-second moment.
+1. **Inputs.** `product-spec.json` (from `product-spec`: its screens, users, failure cases with the exact text a user sees, requirements and cut list) and `05-ui-spec.md` from plan mode if it ran (words, ten-second moment, usability done-tests). No `05-ui-spec.md`? Run plan mode's short form first; the brief needs the user's words and the ten-second moment.
 2. **Draft the brief from code:**
-   `python3 design_handoff.py brief --spec discovery/product-spec.json --handoff discovery/architecture-handoff.json --ui-spec discovery/05-ui-spec.md --out discovery/design-brief.json`.
-   It makes one screen per surface, links each screen to the release-1 features it serves (through the capabilities the surface builds), gives forms their states (normal, error, done) and other screens theirs (empty, loading, normal, error), adds a needs-a-person state only when the spec sends work to a person, adds each degraded state with its exact text, marks a screen that serves nothing another screen doesn't (`merge_note`: merge it, or clear the note if it is only the page shell), and carries words, trust cues, limits and the cut list.
+   `python3 design_handoff.py brief --spec discovery/product-spec.json --ui-spec discovery/05-ui-spec.md --out discovery/design-brief.json`.
+   It makes one screen per spec screen with the release-1 features it serves and its user's device, gives forms their states (normal, error, done) and other screens theirs (empty, loading, normal, error), adds a needs-a-person state only when the spec sends work to a person, adds each degraded state with its exact text (from the spec's failure cases, written `badge: <words>` or `banner: <words>`), marks a screen that serves nothing another screen doesn't (`merge_note`: merge it, or clear the note if it must stay apart), and carries words, trust cues, the spec's requirements as limits (keep only those that shape the screen) and the cut list. A spec with no screens gets one placeholder screen and a note to add screens to the spec first.
 3. **Fill the gaps** (each `TODO`): for each screen, what it must show (exact labels, in the user's words) and its only actions; the sample content to draw with, taken from the spec's sample data, including one long name and one awkward value. Missing sample facts stay as `[PLACEHOLDER]`, never made up. First principles: merge any screen that serves no feature into the one it wraps; question every action beyond the one the job needs; static unless a flow can't be judged without clicking.
 4. **Lint it:** `python3 design_handoff.py lint discovery/design-brief.json --spec discovery/product-spec.json`. Blockers: an unfilled `TODO`, an unknown feature, a spec changed since the brief was drafted. Majors: a screen with no empty, error or normal state; a screen that serves no feature; a release-1 feature on no screen; a screen naming a word the audience doesn't use. Minor: an open `merge_note`.
 5. **Render it and make the mock-up:** `python3 design_handoff.py render discovery/design-brief.json --out discovery/design-brief.md`. Give the page to Claude Design as the brief: paste it into a Claude conversation and ask for a design (attach `product-spec.md` and any screenshots of the tools the users already use), or in an agent session start a Design canvas and draw it to the brief. Ask for one artboard per screen and state, named `<screen id>-<state key>`, and the design decisions in a note on the canvas. Use the team's design system if one exists; otherwise a plain, high-contrast look.
@@ -143,17 +143,17 @@ Checked against the product's own pages and the tools in a live session (Decembe
    `python3 design_handoff.py check discovery/design-brief.json --mockup <folder> --report checks/design-check.json`.
    Blockers: a screen state with no artboard; a fallback banner or badge without its exact text. Majors: a must-show label or action missing; an artboard the brief doesn't ask for (an extra screen); filler text; a word the audience doesn't use. Minors: placeholders left for missing facts, more controls than the actions need, an image without alt text, a clickable div. Exit 0 means no blocker.
 7. **Look at it too.** The check reads text; it can't judge layout, hierarchy or whether the ten-second moment works. Run review mode's cold look on the mock-up's main screen (a model that hasn't seen the spec, given only a picture and the user's role), and check the usability done-tests that can be judged from a picture. Fix, re-check, then show the person the mock-up link with the check result and any placeholder facts still open.
-8. **Hand on.** The signed spec plus the checked mock-up go to the build. If the mock-up shows the spec is wrong (a missing state, a screen nobody needs), change the spec first (and the architecture first if the system changes), then redraft the brief.
+8. **Hand on.** Once the person approves the mock-up, `system-architecture` reads the spec, this brief and the canvas, and designs the system to deliver exactly these screens and states. If the mock-up shows the spec is wrong (a missing state, a screen nobody needs), change the spec first, then redraft the brief.
 
 ### Output: `design-brief.json` (schema `design-brief/1`)
 
 ```json
 {"schema": "design-brief/1", "project": "", "date": "", "version": 1,
- "builds_on": {"spec": {"path": "", "sha256": ""}, "architecture_handoff": {"path": "", "sha256": ""}, "ui_spec": ""},
+ "builds_on": {"spec": {"path": "", "sha256": ""}, "ui_spec": ""},
  "audience": {"who": "", "skill_level": "", "device": "", "how_many": "", "setting": ""},
  "job": "", "ten_second_moment": "", "fidelity": "static|clickable", "design_system": null,
  "words": [{"on_screen": "", "replaces": ""}],
- "screens": [{"id": "S1", "name": "", "kind": "ui|output|source", "runs_on": "", "purpose": "", "serves": ["F1"],
+ "screens": [{"id": "S1", "name": "", "kind": "form|view|message", "runs_on": "", "purpose": "", "serves": ["F1"],
    "must_show": [""], "actions": [""], "states": [{"key": "normal", "what_user_sees": "", "exact_text": null}]}],
  "flow": ["S1", "S2"], "sample_content": [""], "trust_cues": [""], "limits": [""], "not_in_scope": [""],
  "usability_done_tests": [""], "artboard_naming": "<screen id>-<state key>"}
@@ -215,7 +215,7 @@ After fixes, re-run only the failed tests and the affected findings, and update 
 
 - **Discovery suite:** plan mode reads `03-ai-scope.md` / `04-decision-brief.md` and writes `05-ui-spec.md` in the same folder.
 - **`product-spec`:** design hand-off mode reads its `product-spec.json` (features, failure cases, cut list) and plan mode's done-tests become its `manual` or `review` acceptance tests.
-- **`system-architecture`:** its `architecture-handoff.json` `design_step` lists the surfaces, states and exact fallback text the brief must cover.
+- **`system-architecture`:** comes after the approved mock-up. It reads this brief, and its check confirms every screen has a part that draws it and every fallback state's exact text is what the system shows.
 - **Build conductor:** takes `05-ui-spec.md` as an input, turns its done-tests into ticket done-tests, and runs review mode as a gate (`ux-review`) with the command above, through its review role.
 - **General design skills**, where available: `ux-copy` for the wording pass, `accessibility-review` for a full accessibility audit, `design-critique` for visual polish, `design-handoff` if a designer's spec is needed, `user-research` for planning real-user sessions. Call them; don't redo their work here.
 - **output-check:** owns "every fact on screen has a source" at the data level; review mode checks only that the user can see it.

@@ -6,16 +6,12 @@
   "builds_on": {
     "spec": {
       "path": "product-spec.json",
-      "sha256": "70f94e90b3b6dc4d93cdd36785ac18728650bfd856687c32dea318ad7138979a"
-    },
-    "architecture_handoff": {
-      "path": "architecture-handoff.json",
-      "sha256": "483440d3a61817c78d76c94c1b316cbd58eadef6f2984b523ac5ef4e56d5ad32"
+      "sha256": "8cbef8ff92b7d787f45278181aa1b44ea5bab9d2f2187b3afe282215445a22e8"
     },
     "ui_spec": "05-ui-spec.md"
   },
   "audience": {
-    "who": "Volunteer fixer",
+    "who": "Volunteer fixer (about 12 a session); Organiser (1)",
     "skill_level": "mixed repair skill, not technical with software, first visit to the page",
     "device": "own phone, weak wifi",
     "how_many": "about 12 a session",
@@ -42,8 +38,8 @@
   "screens": [
     {
       "id": "S1",
-      "name": "Add a job form",
-      "kind": "source",
+      "name": "Add a job",
+      "kind": "form",
       "runs_on": "browser",
       "purpose": "Organiser types bike, owner first name, fault text",
       "serves": [
@@ -79,9 +75,9 @@
     {
       "id": "S2",
       "name": "Today's jobs",
-      "kind": "output",
+      "kind": "view",
       "runs_on": "browser",
-      "purpose": "Each open job: bike, skill tag, one-line summary, mode badge",
+      "purpose": "Each open job: bike, skill level first, one-line summary or the owner's words with a badge",
       "serves": [
         "F1",
         "F2",
@@ -118,7 +114,7 @@
         },
         {
           "key": "badge-summary-unavailable-showing",
-          "what_user_sees": "degraded: badge: summary unavailable, showing owner's words",
+          "what_user_sees": "badge: summary unavailable, showing owner's words",
           "exact_text": "summary unavailable, showing owner's words"
         }
       ],
@@ -141,7 +137,8 @@
     "a visible badge whenever the owner's words are shown instead of a summary"
   ],
   "limits": [
-    "page weight under 200 KB"
+    "page weight under 200 KB, so no images or web fonts",
+    "owner first name only on screen"
   ],
   "not_in_scope": [
     "Volunteer sign-in and job claiming"

@@ -13,8 +13,15 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import arch_check as ac  # noqa: E402
 
-with open(os.path.join(HERE, "example-architecture.json"), encoding="utf-8") as fh:
+EX = os.path.join(HERE, "examples")
+SPEC, DESIGN = os.path.join(EX, "product-spec.json"), os.path.join(EX, "design-brief.json")
+with open(os.path.join(EX, "architecture.json"), encoding="utf-8") as fh:
     EXAMPLE = json.load(fh)
+
+
+def load(p):
+    with open(p, encoding="utf-8") as fh:
+        return json.load(fh)
 
 
 def ex():
@@ -61,7 +68,7 @@ class TestSecrets(unittest.TestCase):
 
     def test_secret_used_in_browser_is_error(self):
         a = ex()
-        a["secrets"][0]["used_by"] = ["web"]
+        a["secrets"][0]["used_by"] = ["today-s-jobs"]
         self.assertTrue(has(a, "runs in the browser"))
 
     def test_secret_home_and_never_in(self):
@@ -90,8 +97,8 @@ class TestStructure(unittest.TestCase):
 
     def test_browser_component_needs_boundary(self):
         a = ex()
-        a["trust_boundaries"] = [t for t in a["trust_boundaries"] if "web" not in t["between"]]
-        self.assertTrue(has(a, "component web: crosses a trust line"))
+        a["trust_boundaries"] = [t for t in a["trust_boundaries"] if "today-s-jobs" not in t["between"]]
+        self.assertTrue(has(a, "component today-s-jobs: crosses a trust line"))
 
     def test_state_single_source(self):
         a = ex()
@@ -111,8 +118,8 @@ class TestStructure(unittest.TestCase):
 
     def test_outside_dependency_needs_fallback(self):
         a = ex()
-        a["dependencies"] = [d for d in a["dependencies"] if d["component"] != "notes"]
-        self.assertTrue(has(a, "component notes (model): outside dependency with no fallback"))
+        a["dependencies"] = [d for d in a["dependencies"] if d["component"] != "model-d2"]
+        self.assertTrue(has(a, "component model-d2 (model): outside dependency with no fallback"))
         a = ex()
         a["dependencies"][0]["fallback"] = "none"
         self.assertTrue(has(a, "fallback missing"))
@@ -124,8 +131,8 @@ class TestStructure(unittest.TestCase):
 
     def test_thin_path_must_follow_flows(self):
         a = ex()
-        a["thin_path"]["steps"] = ["upload", "today"]
-        self.assertTrue(has(a, "no flow from upload to today"))
+        a["thin_path"]["steps"] = ["add-a-job", "today-s-jobs"]
+        self.assertTrue(has(a, "no flow from add-a-job to today-s-jobs"))
 
     def test_no_time_box_needed(self):
         a = ex()
@@ -165,11 +172,11 @@ class TestNeedsAndStack(unittest.TestCase):
 
     def test_stack_gap_needs_decision(self):
         a = ex()
-        row = next(r for r in a["stack_fit"] if r["component"] == "rules")
+        row = next(r for r in a["stack_fit"] if r["component"] == "today-s-jobs")
         row.update(fits="no", uses="spreadsheet formulas", note="cannot run on the host")
-        self.assertTrue(has(a, "needs a decision naming 'rules'"))
-        a["decisions"].append({"id": "D9", "choice": "Keep rules in Python", "why": "x", "would_change_if": "y",
-                               "reversal_cost": "low", "components": ["rules"]})
+        self.assertTrue(has(a, "needs a decision naming 'today-s-jobs'"))
+        a["decisions"].append({"id": "D9", "choice": "Keep the list in Flask", "why": "x", "would_change_if": "y",
+                               "reversal_cost": "low", "components": ["today-s-jobs"]})
         self.assertFalse(has(a, "needs a decision naming"))
 
     def test_problem_and_solution_required(self):
@@ -192,7 +199,7 @@ class TestOutputs(unittest.TestCase):
         self.assertIn("c_end", ac._mermaid(a))
 
     def test_board_seed_shapes(self):
-        seed = ac.board_seed(ex(), prefix="GWB")
+        seed = ac.board_seed(ex(), prefix="RDB")
         w = seed["writes"]
         meta = w[0]
         self.assertEqual((meta["collection"], meta["doc_id"]), ("meta", "architecture"))
@@ -202,7 +209,7 @@ class TestOutputs(unittest.TestCase):
         self.assertEqual(len(edges), len(EXAMPLE["flows"]))
         self.assertEqual(len({n["doc_id"] for n in nodes}), len(nodes))
         self.assertEqual(meta["data"]["last_n"][meta["data"]["systems"][0]["id"]], len(nodes))
-        self.assertEqual(seed["codes"]["upload"], "GWB-01")  # thin path first
+        self.assertEqual(seed["codes"]["add-a-job"], "RDB-01")  # thin path first
         kinds = {n["data"]["kind"] for n in nodes}
         self.assertTrue(kinds <= {"source", "agent", "code", "check", "human", "output", "store"})
         ids = {n["doc_id"] for n in nodes}
@@ -211,18 +218,6 @@ class TestOutputs(unittest.TestCase):
             self.assertIn(e["data"]["to"], ids)
             self.assertIsNone(nodes[0]["data"]["status"])
 
-    def test_handoff_sections(self):
-        h = ac.handoff(ex())
-        self.assertEqual(h["schema"], "system-architecture-handoff/1")
-        s, d = h["spec_step"], h["design_step"]
-        self.assertEqual(len(s["capabilities"]), sum(1 for n in EXAMPLE["needs"] if n.get("user_facing")))
-        self.assertTrue(s["first_release"]["acceptance"])
-        self.assertTrue(any(x.startswith("degraded:") for x in d["states"]))
-        self.assertIn("upload", {x["id"] for x in d["surfaces"]})
-        md = ac.handoff_md(h)
-        self.assertIn("## For the spec", md)
-        self.assertIn("## For design", md)
-
     def test_cli_round_trip(self):
         with tempfile.TemporaryDirectory() as t:
             src = os.path.join(t, "a.json")
@@ -230,8 +225,10 @@ class TestOutputs(unittest.TestCase):
                 json.dump(EXAMPLE, fh)
             self.assertEqual(ac.main(["check", src]), 0)
             self.assertEqual(ac.main(["render", src, "-o", os.path.join(t, "a.md")]), 0)
-            self.assertEqual(ac.main(["handoff", src, "-o", os.path.join(t, "h")]), 0)
-            self.assertTrue(os.path.exists(os.path.join(t, "h.json")))
+            self.assertEqual(ac.main(["check", os.path.join(EX, "architecture.json"), "--spec", SPEC, "--design", DESIGN]), 0)
+            pre = os.path.join(t, "p.json")
+            self.assertEqual(ac.main(["new", pre, "--spec", SPEC, "--design", DESIGN, "--stack", os.path.join(EX, "stack.example.json")]), 0)
+            self.assertEqual(ac.main(["check", pre, "--spec", SPEC, "--design", DESIGN]), 1)
             blank = os.path.join(t, "b.json")
             self.assertEqual(ac.main(["new", blank, "--project", "x"]), 0)
             self.assertEqual(ac.main(["check", blank]), 1)
@@ -262,10 +259,57 @@ class TestFirstPrinciples(unittest.TestCase):
         a["stack_fit"].append({"component": "cache", "uses": "Python", "fits": "yes"})
         self.assertTrue(has(a, "component cache: serves no listed need"))
 
-    def test_handoff_explains_shape(self):
-        w = ac.handoff(ex())["spec_step"]["why_this_shape"]
-        self.assertEqual(sum(1 for x in w if x["chosen"]), 1)
-        self.assertTrue(all(x["reason"] for x in w))
+
+
+class TestBuildsOnSpecAndDesign(unittest.TestCase):
+    """The architecture comes last: it reads the signed spec and the approved mock-up's brief."""
+
+    def test_example_carries_spec_and_design(self):
+        e, w = ac.trace(ex(), load(SPEC), load(DESIGN), SPEC, DESIGN)
+        self.assertEqual((e, w), ([], []))
+
+    def test_prefill_carries_what_is_decided(self):
+        a = ac.from_spec(load(SPEC), load(DESIGN), load(os.path.join(EX, "stack.example.json")), SPEC, DESIGN)
+        self.assertEqual([n["feature"] for n in a["needs"] if n["user_facing"]], ["F1", "F2", "F3", "F4"])
+        self.assertEqual({c["screen"] for c in a["components"] if c["kind"] == "ui"}, {"S1", "S2"})
+        self.assertEqual(a["dependencies"][0]["user_sees"], "badge: summary unavailable, showing owner's words")
+        self.assertEqual([s["item"] for s in a["state"]], ["repair requests", "saved summaries"])
+        self.assertEqual(sum(1 for x in a["alternatives"] if x["chosen"]), 1)
+        self.assertTrue(a["thin_path"]["done_test"].startswith("Enter the five sample slips"))
+        self.assertIn("Volunteer sign-in and job claiming", [d["item"] for d in a["deferred"]])
+        self.assertEqual(ac.trace(a, load(SPEC), load(DESIGN))[0], [])  # nothing decided is lost
+        self.assertFalse(ac.check(a)["ok"])  # the architecture's own choices are still blank
+
+    def test_missing_screen_data_and_fallback_text(self):
+        a = ex()
+        a["components"] = [c for c in a["components"] if c.get("screen") != "S1"]
+        a["state"] = a["state"][:1]
+        a["dependencies"][0]["user_sees"] = "badge: AI offline"
+        e, _ = ac.trace(a, load(SPEC), load(DESIGN))
+        self.assertTrue(any("design screen S1" in x for x in e), e)
+        self.assertTrue(any("spec data 'saved summaries'" in x for x in e), e)
+        self.assertTrue(any("summary unavailable, showing owner's words" in x for x in e), e)
+
+    def test_feature_with_no_component(self):
+        a = ex()
+        for n in a["needs"]:
+            if n.get("feature") == "F2":
+                n["met_by"] = []
+        self.assertTrue(any("spec feature F2" in x for x in ac.trace(a, load(SPEC))[0]))
+
+    def test_stale_spec_is_caught(self):
+        with tempfile.TemporaryDirectory() as t:
+            p = os.path.join(t, "s.json")
+            with open(SPEC, encoding="utf-8") as src, open(p, "w", encoding="utf-8") as dst:
+                dst.write(src.read())
+            a = ex(); a["builds_on"]["spec"] = {"path": p, "sha256": ac.sha256_file(p)}
+            self.assertEqual(ac.trace(a, load(p), None, p)[0], [])
+            with open(p, "a") as fh:
+                fh.write(" ")
+            self.assertTrue(any("changed after" in x for x in ac.trace(a, load(p), None, p)[0]))
+
+    def test_input_fingerprints_are_not_secrets(self):
+        self.assertFalse(any("credential" in x for x in errs(ex())))
 
 
 if __name__ == "__main__":

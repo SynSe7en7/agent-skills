@@ -16,15 +16,15 @@ sys.path.insert(0, HERE)
 import spec_check as sc  # noqa: E402
 
 EX = os.path.join(HERE, "examples")
-HANDOFF_PATH = os.path.join(EX, "architecture-handoff.json")
+BRIEF_PATH = os.path.join(EX, "problem-brief.json")
 
 
 def good():
     return sc.load(os.path.join(EX, "product-spec.json"))
 
 
-def handoff():
-    return sc.load(HANDOFF_PATH)
+def brief():
+    return sc.load(BRIEF_PATH)
 
 
 def rules(rep, severity=None):
@@ -33,25 +33,27 @@ def rules(rep, severity=None):
 
 class TestExample(unittest.TestCase):
     def test_worked_example_passes_clean(self):
-        rep = sc.check_spec(good(), handoff(), HANDOFF_PATH)
+        rep = sc.check_spec(good(), brief(), BRIEF_PATH)
         self.assertTrue(rep["ok"], rep["findings"])
         self.assertEqual((rep["blockers"], rep["majors"], rep["minors"]), (0, 0, 0), rep["findings"])
         self.assertEqual(rep["counts"]["decisions_by"], {"code": 1, "model": 1, "person": 1})
 
-    def test_init_from_handoff_carries_everything_and_blocks_on_todo(self):
-        s = sc.init_spec("x", handoff(), HANDOFF_PATH)
+    def test_init_from_problem_brief_carries_everything_and_blocks_on_todo(self):
+        s = sc.init_spec("x", brief(), BRIEF_PATH)
         self.assertEqual(len(s["features"]), 4)
         self.assertEqual([c for f in s["features"] for c in f["capabilities"]], ["N1", "N2", "N3", "N4"])
         self.assertEqual(len(s["why_this_shape"]), 3)
         self.assertEqual(s["non_goals"][0]["item"], "Volunteer sign-in and job claiming")
         self.assertIn("Enter the five sample slips", s["releases"][0]["acceptance"])
-        self.assertTrue(s["builds_on"]["architecture_handoff"]["sha256"])
-        rep = sc.check_spec(s, handoff(), HANDOFF_PATH)
+        self.assertTrue(s["builds_on"]["problem_brief"]["sha256"])
+        self.assertEqual([u["role"] for u in s["users"]], ["Volunteer fixer", "Organiser"])
+        self.assertEqual(s["requirements"][0]["requirement"], "Works on the venue's weak wifi")
+        rep = sc.check_spec(s, brief(), BRIEF_PATH)
         self.assertFalse(rep["ok"])
         self.assertIn("S2", rules(rep, "blocker"))
-        self.assertNotIn("T1", rules(rep))  # every capability already has a stub
+        self.assertNotIn("T1", rules(rep))  # every need already has a stub
 
-    def test_blank_init_without_handoff(self):
+    def test_blank_init_without_brief(self):
         s = sc.init_spec("x")
         rep = sc.check_spec(s)
         self.assertFalse(rep["ok"])
@@ -59,7 +61,7 @@ class TestExample(unittest.TestCase):
 
 class TestRules(unittest.TestCase):
     def check(self, s):
-        return sc.check_spec(s, handoff(), HANDOFF_PATH)
+        return sc.check_spec(s, brief(), BRIEF_PATH)
 
     def test_feature_without_acceptance(self):
         s = good(); s["features"][0]["acceptance"] = []
@@ -109,19 +111,36 @@ class TestRules(unittest.TestCase):
         f["acceptance"][0]["id"] = "F9-A1"; s["features"].append(f)
         self.assertIn("C3", rules(self.check(s), "major"))
 
-    def test_dropped_non_goal_and_failure_and_shape(self):
+    def test_dropped_non_goal_constraint_and_shape(self):
         s = good(); s["non_goals"] = [{"item": "something else", "why": "x", "revisit_when": "y"}]
-        s["failure_cases"] = [e for e in s["failure_cases"] if e["kind"] == "edge"]
+        s["requirements"] = s["requirements"][1:]
         s["why_this_shape"] = s["why_this_shape"][:1]
         r = self.check(s)
-        self.assertTrue({"T2", "T3", "T9"} <= rules(r, "major"), r["findings"])
+        self.assertTrue({"T2", "T6", "T9"} <= rules(r, "major"), r["findings"])
 
-    def test_stale_handoff_is_caught(self):
+    def test_need_moved_to_cut_list_is_fine(self):
+        s = good(); s["features"] = [f for f in s["features"] if f["id"] != "F3"]
+        s["screens"][1]["serves"] = ["F1", "F2"]; s["releases"][0]["features"] = ["F1", "F2", "F4"]
+        s["decisions"] = [d for d in s["decisions"] if d.get("feature") != "F3"]
+        self.assertIn("T1", rules(self.check(s), "blocker"))
+        s["non_goals"].append({"item": "Read a one-line plain summary of the fault", "why": "slips are short", "revisit_when": "x"})
+        self.assertNotIn("T1", rules(self.check(s)))
+
+    def test_screens(self):
+        s = good(); s["screens"] = []
+        self.assertIn("SC1", rules(self.check(s), "major"))
+        s = good(); s["screens"][1]["serves"] = ["F1", "F2"]
+        self.assertIn("SC4", rules(self.check(s), "major"))
+        s = good(); s["screens"][0]["serves"] = ["F9"]; s["screens"][0]["kind"] = "page"
+        r = self.check(s)
+        self.assertIn("S3", rules(r, "blocker")); self.assertIn("SC2", rules(r, "major"))
+
+    def test_stale_brief_is_caught(self):
         tmp = tempfile.mkdtemp()
         try:
-            p = os.path.join(tmp, "h.json")
-            shutil.copy(HANDOFF_PATH, p)
-            s = good(); s["builds_on"]["architecture_handoff"] = {"path": p, "sha256": sc.sha256_file(p)}
+            p = os.path.join(tmp, "b.json")
+            shutil.copy(BRIEF_PATH, p)
+            s = good(); s["builds_on"]["problem_brief"] = {"path": p, "sha256": sc.sha256_file(p)}
             self.assertNotIn("T5", rules(sc.check_spec(s, sc.load(p), p)))
             with open(p, "a") as f:
                 f.write(" ")
@@ -150,9 +169,10 @@ class TestRules(unittest.TestCase):
 
 class TestOutputs(unittest.TestCase):
     def test_render_has_every_section(self):
-        md = sc.render_markdown(good(), sc.check_spec(good(), handoff(), HANDOFF_PATH))
+        md = sc.render_markdown(good(), sc.check_spec(good(), brief(), BRIEF_PATH))
         for h in ("## Problem", "## Why this shape", "## Who it is for", "## Features", "## Cut list",
-                  "## Who does what", "## Data it reads", "## Failure and edge cases", "## Releases", "## Open questions"):
+                  "## Who does what", "## Data it reads", "## Failure and edge cases", "## Releases", "## Open questions",
+                  "## Screens"):
             self.assertIn(h, md)
         self.assertIn("`python3 -m pytest tests/test_list.py -q`", md)
 
@@ -167,13 +187,13 @@ class TestOutputs(unittest.TestCase):
     def test_cli_exit_codes(self):
         py = sys.executable
         tool = os.path.join(HERE, "spec_check.py")
-        ok = subprocess.run([py, tool, "check", os.path.join(EX, "product-spec.json"), "--handoff", HANDOFF_PATH,
+        ok = subprocess.run([py, tool, "check", os.path.join(EX, "product-spec.json"), "--brief", BRIEF_PATH,
                              "--quiet"], cwd=EX)
         self.assertEqual(ok.returncode, 0)
         tmp = tempfile.mkdtemp()
         try:
             out = os.path.join(tmp, "s.json")
-            subprocess.run([py, tool, "init", "--handoff", HANDOFF_PATH, "--out", out], check=True, capture_output=True)
+            subprocess.run([py, tool, "init", "--brief", BRIEF_PATH, "--out", out], check=True, capture_output=True)
             bad = subprocess.run([py, tool, "check", out, "--quiet"], capture_output=True)
             self.assertEqual(bad.returncode, 1)
             with open(os.path.join(tmp, "broken.json"), "w") as f:

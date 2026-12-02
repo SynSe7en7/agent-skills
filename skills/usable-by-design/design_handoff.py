@@ -4,8 +4,7 @@
 Standard-library Python only. Part of the usable-by-design skill (design hand-off mode).
 
 Commands:
-  brief   --spec product-spec.json [--handoff architecture-handoff.json] [--ui-spec 05-ui-spec.md]
-          [--out design-brief.json]
+  brief   --spec product-spec.json [--ui-spec 05-ui-spec.md] [--out design-brief.json]
           Draft the brief (schema "design-brief/1"): audience, job, the fewest screens, every state each
           screen must show (with exact fallback text), words, trust cues, limits, what not to design.
           Gaps are "TODO"; `lint` reports them.
@@ -15,6 +14,9 @@ Commands:
           Check a mock-up against the brief. DIR holds the canvas files (project/canvas.json and the
           .dc.html artboards) or an exported folder of .html files. Exit 0 no blocker, 1 blockers, 2 unreadable.
   hash    FILE
+
+Order: product spec -> this brief and the mock-up -> system architecture. The brief reads only the
+spec (and the UI spec if there is one); the architecture step reads the spec and the approved mock-up.
 
 Import: from design_handoff import draft_brief, lint_brief, render_brief, check_mockup
 """
@@ -110,70 +112,61 @@ def parse_ui_spec(path):
 
 # ---------- brief ----------
 
-def draft_brief(spec, handoff=None, ui=None, spec_path=None, handoff_path=None, ui_path=None):
+def draft_brief(spec, ui=None, spec_path=None, ui_path=None):
+    """Draft a design brief from the product spec alone: its users, screens, decisions and failure cases."""
     ui = ui or {"words": [], "ten_second_moment": None, "user_job": None, "done_tests": []}
     users = spec.get("users") or [{}]
-    u = users[0]
+    by_user = {x.get("id"): x for x in users}
     feats = spec.get("features") or []
     rel1 = next((r for r in spec.get("releases") or [] if r.get("number") == 1), {})
     rel1_feats = set(rel1.get("features") or [f.get("id") for f in feats if f.get("release") == 1])
     has_handoff_to_person = any(d.get("done_by") == "model" and _s(d.get("handoff_rule")).strip()
                                 and not re.match(r"^\s*(none|no|n/?a)\b", _s(d.get("handoff_rule")), re.I)
                                 for d in spec.get("decisions") or [])
-    ds = (handoff or {}).get("design_step", {})
-    ss = (handoff or {}).get("spec_step", {})
-    cap_builders = {c.get("id"): set(c.get("built_by") or []) for c in ss.get("capabilities", [])}
 
+    # Degraded states come from the spec's failure cases: the exact words the user sees.
     degraded = []
-    for st in ds.get("states", []):
-        kind, text = _exact_text(re.sub(r"^\s*degraded\s*:\s*", "", st))
-        if text:
-            degraded.append({"key": _state_key(kind, text), "what_user_sees": st, "exact_text": text})
     for e in spec.get("failure_cases") or []:
         kind, text = _exact_text(_s(e.get("user_sees")))
         if text and not any(d["exact_text"].lower() == text.lower() for d in degraded):
             degraded.append({"key": _state_key(kind, text), "what_user_sees": _s(e.get("user_sees")),
                              "exact_text": text})
 
+    def states_for(kind):
+        if kind == "form":
+            return [{"key": k, "what_user_sees": w, "exact_text": None} for k, w in FORM_STATES]
+        st = [{"key": k, "what_user_sees": w, "exact_text": None} for k, w in BASE_STATES]
+        if has_handoff_to_person:
+            st.append({"key": UNSURE_STATE[0], "what_user_sees": UNSURE_STATE[1], "exact_text": None})
+        return st + [dict(d) for d in degraded]
+
     screens = []
-    surfaces = ds.get("surfaces") or []
-    for i, sf in enumerate(surfaces, 1):
-        serves = sorted({f.get("id") for f in feats
-                         if any(sf.get("name") in cap_builders.get(c, set()) for c in f.get("capabilities") or [])
-                         and f.get("id") in rel1_feats})
-        is_backend_ui = (sf.get("kind") or "").lower() in ("ui",) and serves == []
-        is_form = (sf.get("kind") or "").lower() in ("source", "form", "input")
-        states = [{"key": k, "what_user_sees": w, "exact_text": None} for k, w in (FORM_STATES if is_form else BASE_STATES)]
-        if has_handoff_to_person and (sf.get("kind") or "").lower() in ("output", "ui"):
-            states.append({"key": UNSURE_STATE[0], "what_user_sees": UNSURE_STATE[1], "exact_text": None})
-        if (sf.get("kind") or "").lower() in ("output", "ui"):
-            states += [dict(d) for d in degraded]
-        screens.append({"id": f"S{i}", "name": sf.get("name", TODO), "kind": sf.get("kind", TODO),
-                        "runs_on": sf.get("runs_on", TODO), "purpose": sf.get("shows") or TODO,
-                        "serves": serves or ([TODO] if not is_backend_ui else []),
-                        "must_show": [TODO], "actions": [TODO], "states": states,
-                        "merge_note": "page shell only: consider merging into the screen it wraps" if is_backend_ui else None})
+    for i, sc in enumerate(spec.get("screens") or [], 1):
+        kind = (sc.get("kind") or "view").lower()
+        u = by_user.get(sc.get("user"), {})
+        serves = [f for f in sc.get("serves") or [] if f in rel1_feats]
+        screens.append({"id": sc.get("id") or f"S{i}", "name": sc.get("name", TODO), "kind": kind,
+                        "runs_on": u.get("device") or TODO, "purpose": sc.get("shows") or TODO,
+                        "serves": serves or [TODO], "must_show": [TODO], "actions": [TODO],
+                        "states": states_for(kind), "merge_note": None})
     for sc in screens:
         mine = set(x for x in sc["serves"] if x != TODO)
         for other in screens:
-            if other is not sc and mine and mine <= set(other["serves"]) and (sc["kind"] or "").lower() == "ui" \
-                    and (other["kind"] or "").lower() in ("output", "ui") and not sc["merge_note"]:
-                sc["merge_note"] = f"serves nothing {other['id']} does not: merge it into {other['id']} unless it is only the page shell"
+            if other is not sc and mine and mine <= set(other["serves"]) and len(mine) < len(set(other["serves"])):
+                sc["merge_note"] = f"serves nothing {other['id']} does not: merge it into {other['id']} unless it must stay apart"
     if not screens:
-        screens = [{"id": "S1", "name": TODO, "kind": "ui", "runs_on": TODO, "purpose": TODO, "serves": sorted(rel1_feats) or [TODO],
-                    "must_show": [TODO], "actions": [TODO],
-                    "states": [{"key": k, "what_user_sees": w, "exact_text": None} for k, w in BASE_STATES]
-                    + ([{"key": UNSURE_STATE[0], "what_user_sees": UNSURE_STATE[1], "exact_text": None}] if has_handoff_to_person else [])
-                    + [dict(d) for d in degraded], "merge_note": None}]
+        screens = [{"id": "S1", "name": TODO, "kind": "view", "runs_on": users[0].get("device") or TODO, "purpose": TODO,
+                    "serves": sorted(rel1_feats) or [TODO], "must_show": [TODO], "actions": [TODO],
+                    "states": states_for("view"), "merge_note": "the spec lists no screens: add them to the spec first"}]
 
+    u = users[0]
     return {
         "schema": SCHEMA, "project": spec.get("project", TODO), "date": _today(), "version": 1,
         "builds_on": {"spec": {"path": spec_path, "sha256": sha256_file(spec_path)} if spec_path else None,
-                      "architecture_handoff": {"path": handoff_path, "sha256": sha256_file(handoff_path)} if handoff_path else None,
                       "ui_spec": ui_path},
-        "audience": {"who": "; ".join(f"{x.get('role')} ({x.get('how_many')})" for x in users if x.get("role")) or ds.get("users") or TODO, "skill_level": u.get("skill_level") or TODO,
-                     "device": u.get("device") or TODO, "how_many": u.get("how_many") or TODO,
-                     "setting": u.get("trigger") or TODO},
+        "audience": {"who": "; ".join(f"{x.get('role')} ({x.get('how_many')})" for x in users if x.get("role")) or TODO,
+                     "skill_level": u.get("skill_level") or TODO, "device": u.get("device") or TODO,
+                     "how_many": u.get("how_many") or TODO, "setting": u.get("trigger") or TODO},
         "job": u.get("job") or TODO,
         "ten_second_moment": ui.get("ten_second_moment") or TODO,
         "fidelity": "static",
@@ -182,9 +175,10 @@ def draft_brief(spec, handoff=None, ui=None, spec_path=None, handoff_path=None, 
         "screens": screens,
         "flow": [s["id"] for s in screens],
         "sample_content": [TODO],
-        "trust_cues": list(ds.get("trust_cues") or ["every number and verdict shows where it came from"]),
-        "limits": list(ds.get("limits_to_respect") or []),
-        "not_in_scope": list(dict.fromkeys(list(ds.get("not_in_scope") or []) + [n.get("item") for n in spec.get("non_goals") or [] if n.get("item")])),
+        "trust_cues": ["every number and verdict shows where it came from"]
+                      + (["a visible badge whenever a fallback is in use"] if degraded else []),
+        "limits": [r.get("requirement") for r in spec.get("requirements") or [] if r.get("requirement")],
+        "not_in_scope": [n.get("item") for n in spec.get("non_goals") or [] if n.get("item")],
         "usability_done_tests": ui.get("done_tests") or [],
         "artboard_naming": "<screen id>-<state key>, for example S1-normal; title '<screen id> <screen name>: <state key>'",
     }
@@ -266,7 +260,7 @@ def render_brief(b):
     a = b.get("audience") or {}
     L = [f"# Design brief: {b.get('project')}",
          f"Brief version {b.get('version')} | {b.get('date')} | from the product spec"
-         + (" and the architecture hand-off" if (b.get("builds_on") or {}).get("architecture_handoff") else ""),
+         + (" and the UI spec" if (b.get("builds_on") or {}).get("ui_spec") else ""),
          "",
          "Mock up the screens below. Design the simplest thing that lets this audience do the job: the fewest screens "
          "and controls, nothing outside this list. Use only the words and sample content given; where a fact is "
@@ -456,7 +450,7 @@ def _print(rep, title):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    b = sub.add_parser("brief"); b.add_argument("--spec", required=True); b.add_argument("--handoff")
+    b = sub.add_parser("brief"); b.add_argument("--spec", required=True)
     b.add_argument("--ui-spec"); b.add_argument("--out", default="design-brief.json"); b.add_argument("--force", action="store_true")
     l = sub.add_parser("lint"); l.add_argument("brief"); l.add_argument("--spec"); l.add_argument("--report")
     r = sub.add_parser("render"); r.add_argument("brief"); r.add_argument("--out")
@@ -469,8 +463,7 @@ def main(argv=None):
         if os.path.exists(a.out) and not a.force:
             print(f"{a.out} exists; pass --force to replace it", file=sys.stderr); return 2
         spec = load(a.spec)
-        ho = load(a.handoff) if a.handoff else None
-        br = draft_brief(spec, ho, parse_ui_spec(a.ui_spec), a.spec, a.handoff, a.ui_spec)
+        br = draft_brief(spec, parse_ui_spec(a.ui_spec), a.spec, a.ui_spec)
         _write(a.out, json.dumps(br, indent=2) + "\n")
         todos = []
         _walk_todos(br, "", todos)
