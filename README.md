@@ -13,6 +13,7 @@ Stand-alone, reusable skills for planning, building and checking AI-assisted too
 | Discovery 2 | `constraint-mapper` | `02-constraint-map.md` | nothing (reads 01, 01b if present) |
 | Discovery 3 | `simplify-before-ai` | `03-ai-scope.md` | nothing (reads 01 to 02) |
 | Discovery 4 | `bold-bet-brief` | `04-decision-brief.md` | nothing (reads 01 to 03) |
+| Plan | `system-architecture` | `architecture.json`, `architecture.md` and `architecture-handoff.md`: needs traced to components, preferred-stack fit, trust lines and keys, state, hosting fit, fallbacks, decisions, thinnest path; `arch_check.py` checks and renders it | the problem and proposed solution (reads 01 to 04 if present); a preferred stack file, optional |
 | Plan | `usable-by-design` (plan mode) | `05-ui-spec.md` with usability done tests | nothing |
 | Build | `build-conductor` | runs the plan to done tests; `conductor.py` is its launcher | a plan; a dev board optional |
 | Build | `data-intake-check` (full) | data intake report | the data |
@@ -36,6 +37,7 @@ Each skill runs on its own. When a dev board exists, skills show their results o
 | `templates/dev-board/arch-module.html` | The Architecture tab module, spliced into a board page between its markers |
 | `tools/workflow-settings/wfctl.py` | The one tool for changing a workflow config file safely (type and bound checks, conflict check, version bump). Standard-library Python. Tests: `python3 -m pytest tools/workflow-settings` |
 | `skills/jev-decisions/jev_decisions.py` | The Jev client module (pinned version, saved answers, cutoff bench). Tests: `python3 skills/jev-decisions/test_jev_decisions.py` |
+| `skills/system-architecture/arch_check.py` | Checks an architecture file and builds the one-page summary, the spec and design hand-off, and an architecture-map seed. Tests: `python3 skills/system-architecture/test_arch_check.py` |
 | `skills/build-conductor/conductor.py` | The build conductor's launcher (time and call caps, run records) |
 | `docs/TELEMETRY.md` | The run-record convention every skill follows |
 

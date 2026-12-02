@@ -1,0 +1,502 @@
+{
+  "schema": "system-architecture/1",
+  "project": "Garden watering board",
+  "inputs": {
+    "problem": {
+      "summary": "Volunteers water by guesswork; some plots get watered twice and others dry out, because the watering log is a shared spreadsheet nobody reads before going out.",
+      "source": "discovery notes (made-up example)"
+    },
+    "solution": {
+      "summary": "A phone-friendly morning list of plots that need water, with the reason and a short summary of gardeners' comments.",
+      "source": "decision brief (made-up example)"
+    },
+    "stack": {
+      "source": "stack.example.json",
+      "choices": {
+        "language": "Python",
+        "web": "Flask, server-rendered HTML",
+        "host": "serverless function host",
+        "database": "managed Postgres",
+        "model": "text model API via server-side client",
+        "scheduler": "host scheduler"
+      }
+    }
+  },
+  "goal": "Each morning, show community-garden volunteers which plots need water today, with a two-line note summarising gardeners' free-text log comments.",
+  "users": "About 15 volunteers on phones, no technical skill; one coordinator uploads the weekly plot list.",
+  "scale": {
+    "users": "15",
+    "records": "60 plots, about 400 log rows a month",
+    "requests": "under 100 a day",
+    "stated_by": "goal"
+  },
+  "needs": [
+    {
+      "id": "N1",
+      "need": "See which plots need water today, on a phone",
+      "from": "solution",
+      "user_facing": true,
+      "met_by": [
+        "web",
+        "app",
+        "today"
+      ]
+    },
+    {
+      "id": "N2",
+      "need": "See why each plot is on the list",
+      "from": "problem",
+      "user_facing": true,
+      "met_by": [
+        "rules",
+        "today"
+      ]
+    },
+    {
+      "id": "N3",
+      "need": "Read a short summary of gardeners' comments per plot",
+      "from": "solution",
+      "user_facing": true,
+      "met_by": [
+        "notes"
+      ]
+    },
+    {
+      "id": "N4",
+      "need": "Coordinator replaces the weekly plot list without help",
+      "from": "user",
+      "user_facing": true,
+      "met_by": [
+        "upload",
+        "app"
+      ]
+    },
+    {
+      "id": "N5",
+      "need": "List is ready before volunteers arrive",
+      "from": "constraint",
+      "user_facing": false,
+      "met_by": [
+        "nightly"
+      ]
+    }
+  ],
+  "components": [
+    {
+      "id": "upload",
+      "name": "Plot list upload",
+      "kind": "source",
+      "runs_on": "browser form",
+      "does": "Coordinator uploads plots.csv and watering_log.csv"
+    },
+    {
+      "id": "web",
+      "name": "Web page",
+      "kind": "ui",
+      "runs_on": "browser",
+      "does": "Shows today's list; no keys, calls the app only"
+    },
+    {
+      "id": "app",
+      "name": "App server",
+      "kind": "api",
+      "runs_on": "serverless function host",
+      "does": "Validates uploads, serves results, holds all keys"
+    },
+    {
+      "id": "rules",
+      "name": "Needs-water rules",
+      "kind": "code",
+      "runs_on": "serverless function host",
+      "does": "Computes days since last watering and rainfall skip from the log; all numbers come from here"
+    },
+    {
+      "id": "notes",
+      "name": "Note writer",
+      "kind": "model",
+      "runs_on": "text model API",
+      "does": "Summarises log comments per plot in two lines; never sees or changes numbers"
+    },
+    {
+      "id": "db",
+      "name": "Database",
+      "kind": "store",
+      "runs_on": "managed Postgres (free tier)",
+      "does": "Plots, log rows, computed results, saved notes"
+    },
+    {
+      "id": "nightly",
+      "name": "Morning job",
+      "kind": "job",
+      "runs_on": "host scheduler",
+      "does": "At 6 AM recomputes results and pre-writes notes so page loads never wait on the model"
+    },
+    {
+      "id": "today",
+      "name": "Today list",
+      "kind": "output",
+      "runs_on": "browser",
+      "does": "Plot, reason in plain words, note, and a badge saying live, saved or rules only"
+    }
+  ],
+  "stack_fit": [
+    {
+      "component": "web",
+      "uses": "Flask, server-rendered HTML",
+      "fits": "yes"
+    },
+    {
+      "component": "app",
+      "uses": "Flask, server-rendered HTML",
+      "fits": "yes"
+    },
+    {
+      "component": "rules",
+      "uses": "Python",
+      "fits": "yes"
+    },
+    {
+      "component": "notes",
+      "uses": "text model API via server-side client",
+      "fits": "yes"
+    },
+    {
+      "component": "db",
+      "uses": "managed Postgres",
+      "fits": "partial",
+      "note": "free tier pauses when idle; the morning job keeps it awake"
+    },
+    {
+      "component": "nightly",
+      "uses": "host scheduler",
+      "fits": "partial",
+      "note": "free plan may allow only daily schedules; daily is all the goal needs"
+    },
+    {
+      "component": "today",
+      "uses": "Flask, server-rendered HTML",
+      "fits": "yes"
+    }
+  ],
+  "flows": [
+    {
+      "from": "upload",
+      "to": "app",
+      "carries": "two CSV files",
+      "kind": "data"
+    },
+    {
+      "from": "app",
+      "to": "db",
+      "carries": "validated rows",
+      "kind": "data"
+    },
+    {
+      "from": "nightly",
+      "to": "rules",
+      "carries": "run trigger",
+      "kind": "control"
+    },
+    {
+      "from": "db",
+      "to": "rules",
+      "carries": "plots and log rows",
+      "kind": "data"
+    },
+    {
+      "from": "rules",
+      "to": "notes",
+      "carries": "comments per plot (no numbers asked)",
+      "kind": "data"
+    },
+    {
+      "from": "notes",
+      "to": "db",
+      "carries": "saved notes with model id",
+      "kind": "data"
+    },
+    {
+      "from": "rules",
+      "to": "db",
+      "carries": "needs-water results",
+      "kind": "data"
+    },
+    {
+      "from": "web",
+      "to": "app",
+      "carries": "page request",
+      "kind": "control"
+    },
+    {
+      "from": "db",
+      "to": "app",
+      "carries": "today's results and notes",
+      "kind": "data"
+    },
+    {
+      "from": "app",
+      "to": "today",
+      "carries": "rendered list",
+      "kind": "data"
+    }
+  ],
+  "trust_boundaries": [
+    {
+      "name": "Upload",
+      "between": [
+        "upload",
+        "app"
+      ],
+      "crosses": "user CSV files",
+      "check": "size cap 2 MB, header and type check, rows that fail go to a rejects list shown to the coordinator"
+    },
+    {
+      "name": "Page",
+      "between": [
+        "web",
+        "app"
+      ],
+      "crosses": "requests from the public link",
+      "check": "read-only endpoints, rate limit, upload needs the coordinator passcode"
+    },
+    {
+      "name": "Model call",
+      "between": [
+        "rules",
+        "notes"
+      ],
+      "crosses": "gardener comment text out, note text back",
+      "check": "comments fenced as data; reply length cap; reply escaped before display"
+    },
+    {
+      "name": "Database",
+      "between": [
+        "app",
+        "db"
+      ],
+      "crosses": "SQL over TLS",
+      "check": "server-only connection string, parameterised queries"
+    },
+    {
+      "name": "Output",
+      "between": [
+        "app",
+        "today"
+      ],
+      "crosses": "rendered HTML with model text",
+      "check": "all text escaped; numbers only from rules"
+    }
+  ],
+  "secrets": [
+    {
+      "name": "MODEL_API_KEY",
+      "used_by": [
+        "notes"
+      ],
+      "lives_in": "host-secret-store",
+      "never_in": [
+        "browser",
+        "repo",
+        "logs"
+      ],
+      "if_leaked": "spend on the model account; revoke in the provider console and set a monthly cap"
+    },
+    {
+      "name": "DATABASE_URL",
+      "used_by": [
+        "app",
+        "rules"
+      ],
+      "lives_in": "host-secret-store",
+      "never_in": [
+        "browser",
+        "repo",
+        "logs"
+      ],
+      "if_leaked": "full read and write of garden data; rotate the password"
+    },
+    {
+      "name": "UPLOAD_PASSCODE",
+      "used_by": [
+        "app"
+      ],
+      "lives_in": "host-secret-store",
+      "never_in": [
+        "browser",
+        "repo",
+        "logs"
+      ],
+      "if_leaked": "anyone can replace the plot list; change it and re-upload"
+    }
+  ],
+  "state": [
+    {
+      "item": "plots and log rows",
+      "source_of_truth": "db",
+      "copies": [
+        {
+          "where": "coordinator's CSV files",
+          "refresh": "weekly upload replaces the table"
+        }
+      ],
+      "lost_if": "database deleted; re-upload the CSVs"
+    },
+    {
+      "item": "needs-water results",
+      "source_of_truth": "db",
+      "copies": [],
+      "lost_if": "recomputed by the morning job from the rows"
+    },
+    {
+      "item": "saved notes",
+      "source_of_truth": "db",
+      "copies": [],
+      "lost_if": "regenerated by the job, or rules-only text shown"
+    },
+    {
+      "item": "page view state",
+      "source_of_truth": "web",
+      "ephemeral": true,
+      "copies": [],
+      "lost_if": "nothing of value"
+    }
+  ],
+  "hosting": {
+    "target": "serverless function host plus managed Postgres, both free tier",
+    "checks": [
+      {
+        "limit": "timeout",
+        "value": "about 10 s per request on the free plan (check current docs)",
+        "fits": "yes",
+        "mitigation": "model calls run in the morning job, not in page requests",
+        "source": "host docs, to confirm at setup"
+      },
+      {
+        "limit": "cold_start",
+        "value": "1 to 3 s after idle",
+        "fits": "yes",
+        "mitigation": "page is small; show a loading line",
+        "source": "measured on first deploy"
+      },
+      {
+        "limit": "disk",
+        "value": "read-only except a temp folder that is wiped",
+        "fits": "yes",
+        "mitigation": "every upload goes straight to the database",
+        "source": "host docs, to confirm at setup"
+      },
+      {
+        "limit": "db_connections",
+        "value": "small direct-connection limit; pooler offered",
+        "fits": "unknown",
+        "mitigation": "use the pooled connection string from functions",
+        "source": "database docs, to confirm at setup"
+      },
+      {
+        "limit": "sleep",
+        "value": "free database pauses after a week idle",
+        "fits": "no",
+        "mitigation": "the daily morning job keeps it active; health check page reports paused",
+        "source": "database docs, to confirm at setup"
+      }
+    ]
+  },
+  "dependencies": [
+    {
+      "name": "Text model API",
+      "component": "notes",
+      "failures": [
+        "down",
+        "slow",
+        "wrong",
+        "quota"
+      ],
+      "timeout_s": 20,
+      "fallback": "keep yesterday's saved note; if none, show the rules reason only",
+      "user_sees": "badge: notes from yesterday or rules only"
+    },
+    {
+      "name": "Database",
+      "component": "db",
+      "failures": [
+        "down",
+        "slow",
+        "paused"
+      ],
+      "timeout_s": 5,
+      "fallback": "serve the last results snapshot bundled at deploy, read-only",
+      "user_sees": "banner: showing last saved list, uploads paused"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D1",
+      "choice": "Precompute results and notes in a morning job",
+      "why": "keeps page loads under the function timeout and off the model; host scheduler runs it daily",
+      "would_change_if": "volunteers need same-minute updates after logging water",
+      "reversal_cost": "low",
+      "components": [
+        "nightly",
+        "notes"
+      ]
+    },
+    {
+      "id": "D2",
+      "choice": "Managed Postgres as the only store",
+      "why": "serverless host has no lasting disk; one source of truth",
+      "would_change_if": "data stays a single CSV under 1 MB and read-only",
+      "reversal_cost": "medium",
+      "components": [
+        "db"
+      ]
+    },
+    {
+      "id": "D3",
+      "choice": "Rules in code decide needs-water; model only writes the note",
+      "why": "numbers must be exact and testable",
+      "would_change_if": "never for numbers",
+      "reversal_cost": "low"
+    },
+    {
+      "id": "D4",
+      "choice": "Passcode for upload, no user accounts",
+      "why": "one uploader, 15 readers; accounts cost a day",
+      "would_change_if": "more than one person uploads or data becomes private",
+      "reversal_cost": "medium"
+    },
+    {
+      "id": "D5",
+      "choice": "Server-rendered page, no front-end framework",
+      "why": "phones, low skill, nothing interactive beyond a list",
+      "would_change_if": "volunteers need to log watering from the page",
+      "reversal_cost": "medium"
+    }
+  ],
+  "thin_path": {
+    "steps": [
+      "upload",
+      "app",
+      "db",
+      "rules",
+      "db",
+      "app",
+      "today"
+    ],
+    "done_test": "Upload the sample CSVs, run the job once, open the public link on a phone in a clean browser and see each plot that needs water with its reason and a badge"
+  },
+  "deferred": [
+    {
+      "item": "Logging watering from the page",
+      "why_not_now": "not in the goal",
+      "bring_back_when": "coordinator asks to drop the CSV"
+    },
+    {
+      "item": "Weather API for rain",
+      "why_not_now": "log has a rain column",
+      "bring_back_when": "volunteers stop recording rain"
+    }
+  ],
+  "open_questions": [
+    "Which free database tier pauses, and after how long? Confirm in its docs before deploy."
+  ]
+}

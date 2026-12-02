@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Check that the skills a piece of work needs are installed and current.
 
-Compares each installed skill folder with the copy in this repo (skills/<name>/SKILL.md)
+Compares each installed skill folder with the copy in this repo (skills/<name>/SKILL.md, plus any
+scripts or examples the skill ships)
 and prints one plain line per skill: current, out of date, missing, or not in the repo.
 Never blocks: exits 0 unless --strict is given and a needed skill is missing or out of date.
 
@@ -35,6 +36,27 @@ def read(path):
     except OSError:
         return None
 
+def read_bytes(path):
+    try:
+        with open(path, "rb") as f:
+            return f.read()
+    except OSError:
+        return None
+
+def stale_files(name, installed):
+    # Skills that ship scripts or examples: every other file in the repo folder must match too.
+    src = os.path.join(REPO, "skills", name)
+    out = []
+    for root, dirs, files in os.walk(src):
+        dirs[:] = [d for d in dirs if d != "__pycache__"]
+        for f in files:
+            if f == "SKILL.md" or f.endswith(".pyc"):
+                continue
+            rel = os.path.relpath(os.path.join(root, f), src)
+            if read_bytes(os.path.join(src, rel)) != read_bytes(os.path.join(installed, name, rel)):
+                out.append(rel)
+    return out
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--installed", default=os.path.expanduser("~/.claude/skills"))
@@ -56,7 +78,7 @@ def main():
             state = "not_in_repo"  # installed, but the repo has no copy to compare with
         elif have is None:
             state = "missing"
-        elif norm(want) == norm(have):
+        elif norm(want) == norm(have) and not stale_files(name, a.installed):
             state = "current"
         else:
             state = "out_of_date"

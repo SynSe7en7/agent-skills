@@ -1,0 +1,11 @@
+{
+  "note": "A preferred stack, given to the skill as an input. Replace every value with your own; nothing here is required.",
+  "language": "Python",
+  "web": "Flask, server-rendered HTML",
+  "host": "serverless function host",
+  "database": "managed Postgres",
+  "model": "text model API via server-side client",
+  "scheduler": "host scheduler",
+  "secrets": "host secret store",
+  "tests": "pytest"
+}

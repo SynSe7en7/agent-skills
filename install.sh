@@ -21,7 +21,7 @@ if [ "${1}" = "remote" ]; then
   trap "rm -rf $TMPDIR" EXIT
 
   # Skill list (remote mode fetches SKILL.md only; clone the repo for skills that ship scripts)
-  REMOTE_SKILLS=("adversarial-reviewer" "bold-bet-brief" "build-conductor" "constraint-mapper" "data-intake-check" "dev-board" "dev-board-architecture" "evidence-harness" "grill-me-80-20" "jev-decisions" "output-check" "scaffold" "security-reviewer" "simplify-before-ai" "usable-by-design")
+  REMOTE_SKILLS=("adversarial-reviewer" "bold-bet-brief" "build-conductor" "constraint-mapper" "data-intake-check" "dev-board" "dev-board-architecture" "evidence-harness" "grill-me-80-20" "jev-decisions" "output-check" "scaffold" "security-reviewer" "simplify-before-ai" "system-architecture" "usable-by-design")
 
   for skill in "${REMOTE_SKILLS[@]}"; do
     echo "  📥 Downloading $skill..."
