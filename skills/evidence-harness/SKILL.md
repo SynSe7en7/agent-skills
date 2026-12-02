@@ -48,6 +48,7 @@ runs/<run-id>/      # inputs, outputs, scores for each run
 - **Data prep before scoring.** Count and handle (exclude or label) the data-quality items `data-intake-check` found, by name: duplicate keys in the real data (not only planted ones), negative or reversal quantities, and orphan rows. List each with its count in the results file, even when it is zero.
 - Fix random seeds and record the tool version, model names, prompt version and data version in each run folder.
 - Run at least a few seeds or slices, so a result is not one lucky draw. Report the spread, not just the best run.
+- **Budget the whole run before it starts:** a wall-clock limit and a call limit, sized so the run ends well inside the time available and leaves model quota for the work after it. Run the rules-only baseline and the code-only replays first; model calls go only on capped samples. When the budget is spent, stop and write up what ran, saying what was left out.
 - **Before leaving it to run unattended,** run one small slice end to end and check every step exits cleanly. Count the model calls a full run will make and fit them inside the caps: send a challenger model items in batches (dozens per call, not one call per item) and on a sample if the full set won't fit, and say so in the write-up. Use only commands that need no approval prompt.
 
 ## Scoring rules

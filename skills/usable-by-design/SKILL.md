@@ -66,7 +66,8 @@ Write 5-8 tests, each one a pass/fail check that someone who didn't write the co
 - No screen needs documentation, a tooltip tour or an acronym to understand.
 - Works by keyboard alone and at phone width (only if the audience needs it).
 - The user's words from the glossary are the words on screen.
-- On a second visit with new data, the user sees what changed since last time and no decision they already made has to be made again.
+- On a second visit, the user loads new data themselves in under a minute, sees what changed since last time, and no decision they already made has to be made again.
+- On real records, the share of items sent to a person stays under a ceiling agreed with the owner (write the number in the spec), so the tool cuts their work rather than moving it.
 
 ### Output: `05-ui-spec.md`
 

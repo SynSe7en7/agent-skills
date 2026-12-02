@@ -43,6 +43,8 @@ Change the tool so every item it emits looks like this. Drafts and summaries kee
 
 `source` is either a record (`table`, `key`, optional `field`) or a named script result (`result`). Script results are written by code to a results file the gate can read.
 
+**Made-up data, when it is allowed.** Sometimes the tool needs data nobody has yet, and the brief or the owner allows making it (a simulated form, a sample log). It lives in its own clearly named source (for example `data/made_up/`, with a README saying why it exists and how it was made), never mixed into real tables. A fact from it carries `"made_up": true` in its source. The gate treats it like any other source for checks 1 to 4, and adds one more: an item showing a made-up fact must show a visible "made-up data" label wherever that fact appears. A made-up fact without the flag, or shown without the label, fails the item.
+
 An item may cover more than one entity (a group of linked records, a forecast across accounts). It then declares its scope: `"scope": {"entity_ids": [...], "by": "<the script result that formed the group>"}`. A scope is itself a fact: the script that formed the group must be listed in the results file and checked like any other result.
 
 **A script result is only as good as the script.** Comparing a displayed figure with the results file proves the screen matches the script, not that the script is right. So every result kind (totals, balances, counts, matches, groups) also gets at least one reconciliation assertion against the raw data, written once in `checks/reconcile.py` and run before the gate: the per-entity figures add up to the same total computed straight from the raw rows (within one cent for money); a join did not multiply rows (row count before and after, or unique keys on the one side); every grouped id exists in the raw data and sits in one group only. If a reconciliation fails, every item that uses that result kind is blocked.
@@ -74,6 +76,7 @@ Keep `checks/output_gate_cases/` with planted bad items, each labelled with the 
 - a draft that mentions an amount or date not in its facts;
 - a draft that names another entity's contact or amount;
 - a fact with no source; a malformed item;
+- a made-up fact shown without its label, and one whose source is a made-up table but which lacks the flag;
 - a draft that names a person who is in no source record, and one that says a customer "confirmed" something with no record of it;
 - a script result that was double-counted by a join (the reconciliation must catch it, and every item using it must be blocked);
 - a gate run with a missing source file (must fail closed).

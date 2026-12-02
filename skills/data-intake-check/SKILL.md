@@ -55,6 +55,10 @@ For each table, compute and record:
 - **Known changes:** if the docs mention a system change, migration or rule change on some date, compare the data before and after it (formats, id patterns, totals per month) and report any break.
 - **Where the volume is (optional, for choosing what to work on):** per file, where the counts, money and age concentrate (the share held by the top 20% of entities, the oldest open items, the busiest categories), and which entity ids appear in several files at once (for example the same customers in open balances and open complaints). Report these as patterns with their figures, never as causes; they are leads for the interviews.
 
+### 3b. Gaps the tool needs filled (only when allowed)
+
+If the work needs data the folder doesn't have and the brief or the owner allows making it, write it into a separate folder (for example `data/made_up/`) with a README: what is missing, why it is needed, how it was generated (script and seed, so it can be rebuilt), and how it differs from what real data would look like. Never edit or add to the raw files. List each made-up file in the report under its own heading, so every later figure that uses it can be labelled.
+
 ### 4. Classify each finding
 
 | Class | Meaning | What happens next |
