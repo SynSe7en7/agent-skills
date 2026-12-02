@@ -207,7 +207,7 @@ ol.vers .vm { display: block; font-size: .78rem; color: var(--muted); }
 .addv .row > * { flex: 1 1 140px; }
 .muted-note { font-size: .84rem; color: var(--muted); }
 @media (max-width: 420px) { .a-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-/* Scoring (optional): a third view, on when meta/scoring says so. One row per metric, grouped (by default Game, then
+/* Scoring (optional): a third view, on when meta/scoring says so. One row per metric, grouped (by default Product, then
    Launch quality). Each scorer, an agent or a person, writes its own score out of 10 with a note, the biggest gap, the
    next step and its evidence; a row shows the mean, and the header the weighted mean. */
 body.view-scoring #summary, body.view-scoring .wrap > .tools, body.view-scoring #status, body.view-scoring #board, body.view-scoring .wrap > .foot { display: none !important; }
@@ -1424,7 +1424,7 @@ window.boardView = (() => {
   const keep = () => { try { localStorage.setItem('board-scoring-ui', JSON.stringify({ sort })); } catch { /* storage off */ } };
 
   const groups = () => {
-    const set = Array.isArray(cfg.groups) && cfg.groups.length ? [...cfg.groups] : ['Game', 'Launch quality'];
+    const set = Array.isArray(cfg.groups) && cfg.groups.length ? [...cfg.groups] : ['Product', 'Launch quality'];
     for (const r of rows) if (r.group && !set.includes(r.group)) set.push(r.group);
     if (rows.some((r) => !r.group)) set.push('');
     return set;

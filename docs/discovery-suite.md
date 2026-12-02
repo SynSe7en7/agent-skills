@@ -1,4 +1,4 @@
-# Client discovery suite
+# Discovery suite
 
 Four stand-alone discovery skills for finding a company's real root problem and scoping a high-return AI solution, in order, plus a light data reality check that runs between steps 1 and 2. Each one runs on its own, and each one picks up the earlier hand-off files when they exist.
 
@@ -10,7 +10,7 @@ Four stand-alone discovery skills for finding a company's real root problem and 
   data-intake-check/SKILL.md     # 1b. data reality check (light mode); full mode in the build phase
   constraint-mapper/SKILL.md     # 2. bottleneck
   simplify-before-ai/SKILL.md    # 3. bounded AI scope
-  bold-bet-brief/SKILL.md        # 4. executive decision
+  bold-bet-brief/SKILL.md        # 4. decision brief
 
 discovery/                        # hand-off files, one folder per engagement
   01-root-problem.md
@@ -27,7 +27,7 @@ Install per repo under `.claude/skills/`, or once for all projects under `~/.cla
 - **Advisory only during discovery.** No code, tools or solutions until the skill's gate is passed. Ideas that come up early go to a "Parked ideas" list.
 - **3-4 questions per round.** Vague answers get a sharper follow-up. Beliefs are steel-manned before they are challenged.
 - **Evidence tags on every claim:** `[Said]` (someone stated it), `[Data]` (a named source shows it), `[Inferred]` (reasoning, with its basis), `[Estimate]` (unmeasured; basis and range). Numbers are computed with code from data, never invented. Unknowns stay "unknown" and become questions.
-- **Two modes.** *Live:* the skill questions you directly. *Relay:* you are interviewing someone else (a client, a stakeholder, an AI persona in chat), so the skill hands you the next 3-4 questions to ask and takes the answers back in.
+- **Two modes.** *Live:* the skill questions you directly. *Relay:* you are interviewing someone else (an owner, a stakeholder, an AI persona in chat), so the skill hands you the next 3-4 questions to ask and takes the answers back in.
 - **Confidence gate.** Each skill states its conclusion, its confidence and what would overturn it, and asks you to confirm before writing its file.
 
 ## Running a discovery sprint end to end
@@ -43,7 +43,7 @@ Install per repo under `.claude/skills/`, or once for all projects under `~/.cla
 Orchestrator prompt to paste at the start of a sprint:
 
 ```text
-Run a client discovery sprint for <client / project>. Save hand-offs to discovery/<name>/.
+Run a discovery sprint for <project>. Save hand-offs to discovery/<name>/.
 Mode: <live | relay - I am interviewing <role>>.
 1. Use grill-me-80-20 until we confirm bedrock. Write 01-root-problem.md.
 1b. If any data is available, use data-intake-check in light mode: test the [Said]

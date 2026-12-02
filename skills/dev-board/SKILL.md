@@ -26,7 +26,7 @@ Three controls are always on:
 
 Four optional views sit beside the tickets, each turned on by a meta doc:
 
-- **Assets**: every planned asset (art, models, audio, UI, video, fonts) as a tile grouped by area, made or not, with versions, pictures, linked tickets and a request box.
+- **Assets**: every planned asset (art, models, audio, UI, video, fonts, documents, datasets) as a tile grouped by area, made or not, with versions, pictures, linked tickets and a request box.
 - **Scoring**: how good the project is today, area by area. Each scorer, an agent or a person, gives a score out of 10 with the reason, the biggest gap, the next step and evidence. The biggest gaps become tickets.
 - **Skills**: every skill on the account, grouped by plugin, with a switch per skill and All on / All off per group. The switches decide which skills agents use on this project.
 - **Telemetry**: real AI usage for each session working on the project: cost, output, input and cache tokens, context in use, and rate-limit status, read from each session's own usage record.
@@ -68,7 +68,7 @@ The board is a shell with a tab registry, so any skill can show its work here as
 The user is near the loop, not in it. They sign off the plan once; after that agents build freely toward each ticket's done test, and the board shows what is happening without anyone stopping to ask. The user steps in when something needs them, and progress never waits on them otherwise. Keep agent bookkeeping to a few writes per ticket; the reality sweep fills in the rest from git, deploys and test results.
 
 - **Hard stops (the only ones).** Get `meta/control` between tickets and before any long step. If `paused` is true, or logged spend has reached `budget_usd` (and `cap_ack` is not equal to it), stop: write `meta/control.acks.<your session id>` as `{label, at}`, leave a resume note if work is unfinished, and end the turn; when the cap is reached also set `paused: true` with `reason: "The budget cap was reached."`. Never clear `paused` or change the cap yourself.
-- **Ask first only for what can't be undone.** Anything irreversible (deleting data, production changes that can't be rolled back), customer-facing (a message, email or page real users see), or that spends money or time beyond the cap goes to the Inbox as a `handoff` and waits for the user's answer. Carry on with other work meanwhile.
+- **Ask first only for what can't be undone.** Anything irreversible (deleting data, production changes that can't be rolled back), outward-facing (a message, email, page or output that people outside the build see or act on), or that spends money or time beyond the cap goes to the Inbox as a `handoff` and waits for the user's answer. Carry on with other work meanwhile.
 - **Everything else: decide and continue.** For a reversible choice, take the recommended option, record it (a history line on the ticket, or a record in the `decisions` module when there is one) where the user can see and overturn it, and keep going. When two models disagree or your confidence is low on something reversible, pick, record both sides, and move on; the user can reverse it.
 - **At each board check,** pick up the user's decisions, notes and answered Inbox items on tickets you touch and act on them; start from a resume note if there is one.
 - **Work the plan.** Take tickets P0 first, then by rank, that are yours or unassigned, and set yourself as owner when you start (one write, which also moves it to In progress). When one is done, go on to the next in the approved plan as long as Stop isn't on and a budget cap is set. With no cap set, finish the ticket and stop, so a runaway can't run forever. Never change a priority or owner the user set without a history line saying so.
@@ -100,7 +100,7 @@ Report the sweep's counts in `meta/board.checked_note`. The sweep is the only th
 
 ## Setting up a board for a new project
 
-1. **Name, prefix and views.** Use the project's name, and a ticket prefix of two or three capital letters taken from it (Marketing Engine is ME). Work out what is being built and whether it is new or already underway, from the repo and the conversation. Turn on Assets for any project that makes art, models, audio or UI. Turn on Scoring for a game, or any product heading to launch or a graded deadline. Turn on Skills and Telemetry for every project. Set the owners: the user, plus one key per kind of agent that will work tickets (for example the coordinator, thread agents, a reviewer). Ask only what the repo and the conversation don't answer, in one short message.
+1. **Name, prefix and views.** Use the project's name, and a ticket prefix of two or three capital letters taken from it (a project called Field Survey is FS). Work out what is being built and whether it is new or already underway, from the repo and the conversation. Turn on Assets for any project that makes content files: art, models, audio, UI, video, documents or datasets. Turn on Scoring for any product heading to a launch, a release or a review where quality is judged. Turn on Skills and Telemetry for every project. Set the owners: the user, plus one key per kind of agent that will work tickets (for example the coordinator, thread agents, a reviewer). Ask only what the repo and the conversation don't answer, in one short message.
 2. **Page source.** Use the template the user or the project names (an artifact URL, or a `template.html` file in a repo). If none is named, use the default template artifact https://claude.ai/artifact/CJMZ5faqhsNQEC99Drc6N8. Read an artifact template with the Artifact tool (`action: "read"`). Keep the page from `<title>` through the last `</script>`, and drop the outer document skeleton around it. Set `<title>` to "<Project> Dev Board", and replace every `{{PROJECT}}` with the project name and `{{PREFIX}}` with the prefix. In a repo, save it as `tools/dev-board/index.html` so it is versioned. Otherwise, save it in the scratchpad. If the template can't be read (for example, it belongs to another account), ask the user for a template they can open, or a repo that holds `tools/dev-board/template.html`, and make the same replacements. Never build a board page from memory.
 3. **Publish.** Load the `artifact-capabilities` skill, then publish the file with the Artifact tool. Use `icon: "board"`, a one-sentence description, and `capabilities: {"db": {}, "user": {"scopes": ["profile"]}, "mcp": {"servers": [{"server": REMOTE_SERVER, "tools": ["get_session", "interrupt_session"]}]}}`, where REMOTE_SERVER is the exact name of the remote-sessions connector that provides `get_session` and `interrupt_session`, as the `artifact-capabilities` skill lists it. Leave the `mcp` entry out if the account has no such connector; the board still works, without Refresh live and with Stop all by convention only. The `mcp` entry powers the Telemetry view's Refresh live button and the Stop all agents button. With the Assets view, also add `"assets": {}` for picture uploads and `"comments": {}` for requests sent as comment threads. The board is private until the user shares it.
 4. **Seed it.** Write everything in one ArtifactData `batch`:
@@ -113,7 +113,7 @@ Report the sweep's counts in `meta/board.checked_note`. The sweep is the only th
    - With Scoring: `meta/scoring` and the metric rows (see Scoring view). Scores come later, from a scorer.
 
    A batch holds at most 50 writes, so a long skills list takes several. Write each doc to a JSON file and pass `file_path` per entry rather than inline data. New documents need no `if_version`.
-5. **Write the rule down.** Add the working rule and the board URL to the repo's agent instructions file (CLAUDE.md, AGENTS.md or its equivalent) and to its context or handoff doc if there is one. Save the URL to project memory.
+5. **Write the rule down.** Add the working rule and the board URL to the repo's agent instructions file (for example AGENTS.md, or whichever file the project's agents read) and to its context or handoff doc if there is one. Save the URL to project memory.
 6. **Commit.** In a repo, open a PR with the page source and the rule.
 
 ## Ticket shape
@@ -123,7 +123,7 @@ Collection `tickets`. The doc id is the lowercase prefix plus a number (`me-12`)
 | Field | Holds |
 | --- | --- |
 | `code`, `title` | `ME-12`, a short title |
-| `area` | One word for the filter chips, like App, AI, Architecture, Channels, Measurement, Process |
+| `area` | One word for the filter chips, like Data, UI, Model, Ops, Docs |
 | `lane` | `backlog`, `ondeck`, `progress` or `released` |
 | `order` | Position in its lane, 1 at the top. Drag and drop renumbers it. |
 | `problem` | What is wrong or missing, and why it matters |
@@ -160,7 +160,7 @@ Collection `inbox`, one doc per item, with a kebab-case id. Tickets that need a 
 
 | Field | Holds |
 | --- | --- |
-| `kind` | `conflict` (models or reviewers disagree), `check` (a check failed), `confidence` (a call the tool was not sure of), `question`, or `handoff` (work an agent passes to a person on purpose: a gate that failed twice, a cap, scope or customer-facing approval) |
+| `kind` | `conflict` (models or reviewers disagree), `check` (a check failed), `confidence` (a call the tool was not sure of), `question`, or `handoff` (work an agent passes to a person on purpose: a gate that failed twice, a cap, scope or an approval for an outside effect) |
 | `title`, `detail` | One line, and the facts the user needs to answer |
 | `blocking` | 3 blocks work now, 2 blocks soon, 1 can wait |
 | `ticket` | The linked ticket id, if any |
@@ -221,7 +221,7 @@ Collection `assets`, one doc per asset, with a kebab-case id.
 
 On when `meta/scoring` has `enabled: true`. `meta/scoring` holds:
 
-- `groups`: group names in order. The default is `["Game", "Launch quality"]`.
+- `groups`: group names in order. The default is `["Product", "Launch quality"]`.
 - `scorers`: `{key: label}` for agent scorers, such as `{"reviewer": "Independent review"}`. People score under their user id, and the page shows their name.
 - `summary`: `{key: text}`, each scorer's overall read in a few lines.
 - `process`: `{by, at, points[], workflow[]}`, a scorer's advice on working faster and on splitting work between agents.
@@ -245,7 +245,23 @@ The page shows:
 
 A gap becomes a backlog ticket in one click, and any signed-in viewer can add a score.
 
-**Rows for a game.** Start with these. Add one Game row for each of the project's own pillars, modes or features, which the user names or the design doc lists. Drop any row that doesn't apply.
+**Rows.** Pick the starting set closest to what the project makes, then add one row for each of the project's own pillars, features or outcomes, which the user names or the design doc lists. Drop any row that doesn't apply. These are starting points, not a standard.
+
+General starting set (any product or tool):
+
+| Group | Row | Measures |
+| --- | --- | --- |
+| Product | Core job | The main thing people come for works end to end on real inputs |
+| Product | First use | A new user understands it and finishes the core job without help |
+| Product | Trust in output | Every number, claim and decision can be traced to its source; uncertain cases look uncertain |
+| Product | Edge cases | Messy, missing and hostile inputs are handled, not hidden |
+| Product | Design | One clear look and wording on every screen or output |
+| Launch quality | Accessibility | Readable, keyboard and phone friendly where the audience needs it, no colour-only cues |
+| Launch quality | Performance | Speed and cost per run on the real data size |
+| Launch quality | Stability | No crashes, no lost work, and tests that cover real use |
+| Launch quality | Ready to hand over | Docs, setup, run instructions and the checks a new owner needs |
+
+Example set for a game (rename the Product group to Game):
 
 | Group | Row | Measures |
 | --- | --- | --- |
@@ -264,13 +280,13 @@ A gap becomes a backlog ticket in one click, and any signed-in viewer can add a 
 | Launch quality | Stability | No crashes, safe saves, and tests that cover real play |
 | Launch quality | Store ready | Store page, builds, achievements and platform checks |
 
-For a product that isn't a game, replace the Game rows with its own, such as onboarding, core workflow, reliability and design.
+For other kinds of work, write the Product rows the same way: a data or AI pipeline might score accuracy on known answers, hand-off rate, cost per run and freshness; a document or report might score correctness, sourcing, clarity and completeness.
 
 **Scoring a project.**
 
-1. Use a scorer that didn't build the work, such as another agent or model. Give it read-only access to a clean checkout of the current main, plus recent frames and test results. Never give it secrets or tokens.
+1. Use a scorer that didn't build the work, such as another agent or model. Give it read-only access to a clean checkout of the current main, plus recent screenshots or output samples and test results. Never give it secrets or tokens.
 2. Ask it for an honest score on every row, each with a reason, the biggest gap, the next step and the evidence it actually checked. Also ask for a short overall read and advice on working faster. Write these to `by.<key>`, `meta/scoring.summary.<key>` and `meta/scoring.process`.
-3. Check its claims before acting on them. Confirm each low score's evidence against the code and the frames, then add what held and what didn't to that entry's `note`. A claim becomes a ticket only once it's confirmed.
+3. Check its claims before acting on them. Confirm each low score's evidence against the code and the screenshots or samples, then add what held and what didn't to that entry's `note`. A claim becomes a ticket only once it's confirmed.
 4. Turn the biggest confirmed gaps into tickets in the full shape. Put the row id in the ticket's `scores`, and the ticket id in the row's `tickets`.
 5. Rescore after a milestone under the same scorer key. The new score replaces the old one.
 
@@ -292,7 +308,7 @@ Collection `skills`, one doc per skill. The doc id is the skill's name (characte
 
 - **Sync.** At setup and at each board check, call ListSkills. Add a doc for any new skill (`in_play: true` unless it clearly doesn't fit the project), update `account_enabled` and `desc` on the rest, and set `meta/skills.synced_at`. Then count: if the board holds fewer skill docs than the account lists, or any skill built in this project is missing, add the missing docs in the same turn and say so in the board check note. Never change `in_play` on an existing doc: that switch is the user's.
 - **What the user sees.** Groups start collapsed except "Built in this project"; Open all groups and Close all are on the tab. If the user says skills are missing, check the docs count first, then the page, before changing anything.
-- **Defaults at setup.** Start the skills the project plainly needs as on and the plainly unrelated ones as off (other companies' brand kits, unrelated industries, game engines on a non-game), and tell the user which groups you switched off. The user flips any of them on the page.
+- **Defaults at setup.** Start the skills the project plainly needs as on and the plainly unrelated ones as off (other organisations' brand kits, unrelated fields, engines or toolkits the project doesn't use), and tell the user which groups you switched off. The user flips any of them on the page.
 - **Respect it.** Per the working rule, agents do not use a skill with `in_play: false`. The switch does not change the account: the page says so and links to `settings_url`.
 - **Say who keeps it current.** The board cannot read the account by itself; the list is a copy that agents keep in sync. The page says so, shows `synced_at`, and warns when the last sync is more than a day old. A skill built or changed in the project is added or tagged in the same turn it is made or saved.
 

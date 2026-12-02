@@ -11,7 +11,8 @@ holds the few lines that must not be crossed, and records what happened:
     * a ticket is done only when its done-test command passes, run by this script.
     * QA runs the milestone gates and turns every failure into a fix ticket.
   Edges where a person decides
-    * customer-facing or irreversible tickets need a recorded approval.
+    * tickets with an outside effect, or that can't be undone, need a recorded approval
+      (`outside_effect: true` in the plan; older plans' `customer_facing` means the same).
     * scope changes, a done-test failing N times, a QA round failing twice.
 
 Everything else (who works on what, order, choices that can be undone) is the
@@ -315,8 +316,8 @@ def cmd_plan(s, a):
                boundaries=plan.get("boundaries", []))
     led["tickets"] = []
     for i, t in enumerate(plan["tickets"], 1):
-        t.setdefault("customer_facing", False)
-        t.setdefault("risk", "high" if t["customer_facing"] else "low")
+        t["outside_effect"] = bool(t.get("outside_effect") or t.pop("customer_facing", False))
+        t.setdefault("risk", "high" if t["outside_effect"] else "low")
         t.setdefault("parallel", False)
         t.update(state="todo", order=i, fails=0, done_at=None, last_check=None, approval=None)
         led["tickets"].append(t)
@@ -517,7 +518,7 @@ def cmd_done(s, a):
     """Run the ticket's done-test. Pass: done. Fail: count it; at the limit, hand to the person."""
     led, cfg = s.ledger(), s.cfg()
     t = ticket(led, a.id)
-    if t.get("customer_facing") and not t.get("approval"):
+    if (t.get("outside_effect") or t.get("customer_facing")) and not t.get("approval"):
         t["state"] = "waiting"
         if not t.get("waiting_person"):
             hand_over(led, a.id, "reaches outside the team or can't be undone: needs a person's yes", "handoff")
@@ -672,7 +673,7 @@ def cmd_qa(s, a):
         title = (f"Run {r['name']}" + (f" ({r['run_with']})" if r.get("run_with") else "")) if r["result"] == "not_run" else f"Fix {r['name']}"
         led["tickets"].append({"id": f"FIX-{n}.{i}", "title": title, "milestone": ms,
                                "done_test": r["command"], "state": "todo", "order": len(led["tickets"]) + 1,
-                               "fails": 0, "from_qa": r["evidence"], "customer_facing": False,
+                               "fails": 0, "from_qa": r["evidence"], "outside_effect": False,
                                "approval": None, "done_at": None, "last_check": None})
     led["qa_rounds"].append({"n": n, "at": now(), "results": results})
     led["phase"] = "qa"

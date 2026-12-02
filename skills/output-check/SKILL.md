@@ -1,18 +1,18 @@
 ---
 name: "output-check"
-description: "Add a run-time gate at a tool's exit so every id, name, amount and date shown on screen or written into a draft traces to a source record or a script result; failing items are blocked and sent to a person. Re-runs as a release gate."
+description: "Add a run-time gate at a tool's exit so every id, name, number, date and quote it shows or writes (on a screen, in a draft, report or alert) traces to a source record, a document or a script result; failing items are blocked and sent to a person. Re-runs as a release gate."
 ---
 
 # Output check
 
-A gate that sits between a tool's decisions and the people who see them. Every fact on screen or in a draft (an id, a name, an amount, a date, an email address) must trace back to a source record or to a result computed by code. An item with any fact that doesn't trace is **blocked and routed to a person**, never shown. The rule is evidence or silence. It works for any tool and needs no other skill.
+A gate that sits between a tool's decisions and the people who see them. Every fact the tool puts in front of people, on a screen or in a draft, report, alert or file (an id, a name, a number with its unit, a date or time, a contact detail, a quote from a document), must trace back to a source record, a place in a source document, or a result computed by code. An item with any fact that doesn't trace is **blocked and routed to a person**, never shown. The rule is evidence or silence. It works for any tool and needs no other skill.
 
 Where it fits: an intake check guards what goes in, an evaluation harness and a reviewer judge the tool after the fact. This gate runs on **every item, every time**, while the tool is in use, and again before every release.
 
 ## Principles
 
 - **Code checks, not a model.** The gate is a deterministic script. A model never decides whether a fact is real.
-- **Fail closed.** If the gate errors, crashes or can't load its sources, nothing is shown. The screen says the check could not run.
+- **Fail closed.** If the gate errors, crashes or can't load its sources, nothing is shown. The screen says the check could not run. For an urgent alert, closed never means silent: the people who own it still get "an alert for <id> could not be checked", with the raw readings, so a failed check can't hide a real event.
 - **Every fact carries its source.** The tool must emit, for each item, the facts it will display and where each came from. A fact with no source reference fails.
 - **Blocked is not hidden.** Blocked items go to a review queue with the reason, so a person sees exactly what failed and can fix or approve it.
 
@@ -20,64 +20,66 @@ Where it fits: an intake check guards what goes in, an evaluation harness and a 
 
 - The tool's output, one item per decision or draft, in a structured form (JSON is easiest).
 - The source data the tool read, and any script results it used (computed totals, matches, dates).
-- Which fields are shown to users and which go into outgoing drafts.
+- Which fields are shown to people and which go into outgoing text (drafts, reports, alerts).
 
 ## The item contract
 
 Change the tool so every item it emits looks like this. Drafts and summaries keep their text, but every fact in them is also listed in `facts`.
 
+Example (a maintenance alert built from sensor readings and shift notes; the shape is the same for any domain):
+
 ```json
 {
-  "item_id": "A-1042",
-  "decision": "hold",
+  "item_id": "PUMP-07-2026-11-03",
+  "decision": "inspect",
   "facts": [
-    {"kind": "id",     "value": "A-1042",        "source": {"table": "accounts", "key": "A-1042"}},
-    {"kind": "name",   "value": "Northwind Ltd", "source": {"table": "accounts", "key": "A-1042", "field": "name"}},
-    {"kind": "amount", "value": "1250.00",       "source": {"result": "balance:A-1042"}},
-    {"kind": "date",   "value": "2026-09-30",    "source": {"table": "events", "key": "E-77", "field": "due_date"}},
-    {"kind": "email",  "value": "ap@northwind.example", "source": {"table": "contacts", "key": "C-9", "field": "email"}}
+    {"kind": "id",     "value": "PUMP-07",          "source": {"table": "assets", "key": "PUMP-07"}},
+    {"kind": "name",   "value": "Line 2 feed pump", "source": {"table": "assets", "key": "PUMP-07", "field": "name"}},
+    {"kind": "number", "value": "8.4", "unit": "mm/s", "source": {"result": "vibration_peak:PUMP-07:2026-11-03"}},
+    {"kind": "time",   "value": "2026-11-03T02:14", "source": {"table": "readings", "key": "R-55120", "field": "ts"}},
+    {"kind": "quote",  "value": "bearing noise on start-up", "source": {"doc": "shift-notes/2026-11-02.pdf", "page": 3}}
   ],
-  "draft": "Hi, the balance of 1,250.00 on account A-1042 was due on 30 Sep 2026 ..."
+  "draft": "PUMP-07 (Line 2 feed pump) peaked at 8.4 mm/s at 02:14 on 3 Nov 2026. The shift note from the night before mentions \"bearing noise on start-up\"."
 }
 ```
 
-`source` is either a record (`table`, `key`, optional `field`) or a named script result (`result`). Script results are written by code to a results file the gate can read.
+`source` is a record (`table`, `key`, optional `field`), a place in a document (`doc`, `page`, optional `span`), or a named script result (`result`). Script results are written by code to a results file the gate can read.
 
 **Made-up data, when it is allowed.** Sometimes the tool needs data nobody has yet, and the brief or the owner allows making it (a simulated form, a sample log). It lives in its own clearly named source (for example `data/made_up/`, with a README saying why it exists and how it was made), never mixed into real tables. A fact from it carries `"made_up": true` in its source. The gate treats it like any other source for checks 1 to 4, and adds one more: an item showing a made-up fact must show a visible "made-up data" label wherever that fact appears. A made-up fact without the flag, or shown without the label, fails the item.
 
-An item may cover more than one entity (a group of linked records, a forecast across accounts). It then declares its scope: `"scope": {"entity_ids": [...], "by": "<the script result that formed the group>"}`. A scope is itself a fact: the script that formed the group must be listed in the results file and checked like any other result.
+An item may cover more than one entity (a group of linked records, a forecast across sites). It then declares its scope: `"scope": {"entity_ids": [...], "by": "<the script result that formed the group>"}`. A scope is itself a fact: the script that formed the group must be listed in the results file and checked like any other result.
 
-**A script result is only as good as the script.** Comparing a displayed figure with the results file proves the screen matches the script, not that the script is right. So every result kind (totals, balances, counts, matches, groups) also gets at least one reconciliation assertion against the raw data, written once in `checks/reconcile.py` and run before the gate: the per-entity figures add up to the same total computed straight from the raw rows (within one cent for money); a join did not multiply rows (row count before and after, or unique keys on the one side); every grouped id exists in the raw data and sits in one group only. If a reconciliation fails, every item that uses that result kind is blocked.
+**A script result is only as good as the script.** Comparing a displayed figure with the results file proves the screen matches the script, not that the script is right. So every result kind (totals, rates, counts, matches, groups) also gets at least one reconciliation assertion against the raw data, written once in `checks/reconcile.py` and run before the gate: the per-entity figures add up to the same total computed straight from the raw rows (within the unit's precision); a join did not multiply rows (row count before and after, or unique keys on the one side); every grouped id exists in the raw data and sits in one group only. If a reconciliation fails, every item that uses that result kind is blocked.
 
 ## The gate
 
 Write `checks/output_gate.py` (or the equivalent in the project's language). For each item:
 
 1. **Facts resolve.** Each fact's source exists: the record is in the table, the field is present, or the script result exists.
-2. **Values match.** The fact's value equals the source value: exact for ids and emails; equal after normalising case, spacing and company suffixes for names; equal within one cent for money; the same calendar date for dates, whatever the format.
-3. **Drafts hold nothing extra.** First remove the fixed text of the template the draft was built from (approved wording such as payment terms or a signature is checked once when the template is approved, not on every item). Then extract every id-shaped token, number, money amount, date and email address from what remains of `draft` and any other free text with regular expressions. Each one must equal a listed fact (after the same normalising). An extra one fails the item. Small numbers that are plainly not facts (list numbering, "1 of 3") go on an explicit allowlist in the script, never by judgement.
-   **Names and claims too.** Every person or company name from the source tables that appears in the free text must be a listed fact of this item. Any other capitalised word or phrase (other than the first word of a sentence) not on the script's allowlist (ordinary words, the tool's own labels, month and day names) fails the item, so an invented contact ("Sarah in accounts") can't slip through. Words that report someone's action or statement ("confirmed", "agreed", "promised", "said") must point to a listed fact whose source records that action; otherwise the item fails.
-4. **Belongs to this item.** Every fact's source record belongs to this item's scope: its own entity (the same account, customer or case), or, for an item that covers several, the entities its declared `scope` lists. A draft can't leak data from outside its scope. Define "belongs" as a join in code.
+2. **Values match.** The fact's value equals the source value: exact for ids and contact details; equal after normalising case, spacing and common name prefixes and suffixes for names; for numbers, the same unit and equal within the unit's stated precision (for example an instrument's resolution, or the smallest unit the source records); the same calendar date or time for dates, whatever the format; for quotes, the exact words appear at the cited place in the document.
+3. **Drafts hold nothing extra.** First remove the fixed text of the template the draft was built from (approved wording such as a standard heading, a legal notice or a sign-off is checked once when the template is approved, not on every item). Then extract every id-shaped token, number (with its unit), date, time, contact detail and quoted phrase from what remains of `draft` and any other free text with regular expressions. Each one must equal a listed fact (after the same normalising). An extra one fails the item. Small numbers that are plainly not facts (list numbering, "1 of 3") go on an explicit allowlist in the script, never by judgement.
+   **Names and claims too.** Every person or organisation name from the sources that appears in the free text must be a listed fact of this item. Any other capitalised word or phrase (other than the first word of a sentence) that is neither on the script's allowlist (ordinary words, the tool's own labels, month and day names) nor found in this item's source documents fails the item, so an invented person ("Sam from the night shift") can't slip through. Words that report someone's action or statement ("confirmed", "agreed", "reported", "said") must point to a listed fact whose source records that action; otherwise the item fails.
+4. **Belongs to this item.** Every fact's source record belongs to this item's scope: its own entity (the same record, case, site or asset), or, for an item that covers several, the entities its declared `scope` lists. A draft can't leak data from outside its scope. Define "belongs" as a join in code.
 5. **Shape.** The decision is one of the allowed labels; confidence, if present, is in range.
 
 Then:
 
 - **Pass:** the item may be shown or the draft may be offered for approval.
-- **Fail:** the item is replaced on screen by a "Needs review" placeholder, and written to `review_queue.json` with `item_id`, the failed check, the fact, the expected value and the found value.
+- **Fail:** the item is replaced by a "Needs review" placeholder (for an urgent alert, by the "could not be checked" alert described under Fail closed), and written to `review_queue.json` with `item_id`, the failed check, the fact, the expected value and the found value.
 - Write `output_gate_report.json`: items checked, passed, blocked, and counts per check.
 
-Run the gate in the request path or the build step, wherever items become visible. Showing an item without a pass from the gate is a bug.
+Run the gate in the request path or the build step, wherever items become visible (a screen, a sent report or alert, a file handed on). Showing an item without a pass from the gate is a bug.
 
 ## Self-test (prove the gate catches what it claims)
 
 Keep `checks/output_gate_cases/` with planted bad items, each labelled with the check that must catch it:
 
-- an invented id; a real id with the wrong name; an amount off by a cent and one off by a factor of ten; a shifted date;
-- a draft that mentions an amount or date not in its facts;
-- a draft that names another entity's contact or amount;
+- an invented id; a real id with the wrong name; a number off by one step of its precision, one off by a factor of ten, and one in the wrong unit; a shifted date;
+- a draft that mentions a number or date not in its facts, and a quote that is not at its cited place;
+- a draft that names another entity's contact or figure;
 - a fact with no source; a malformed item;
 - a made-up fact shown without its label, and one whose source is a made-up table but which lacks the flag;
-- a draft that names a person who is in no source record, and one that says a customer "confirmed" something with no record of it;
+- a draft that names a person who is in no source record, and one that says someone "confirmed" something with no record of it;
 - a script result that was double-counted by a join (the reconciliation must catch it, and every item using it must be blocked);
 - a gate run with a missing source file (must fail closed).
 
@@ -112,5 +114,5 @@ At the end of each gate run, append one JSON line to `.skill-runs/runs.jsonl` at
 ## Working rules
 
 - Never loosen a check to make an item pass. Fix the tool or the source mapping, then re-run.
-- Never let the tool's model fill `facts`. Facts are filled by code from the records the tool used; the model only writes the draft text around them.
+- Never let the tool's model fill `facts` unchecked. Facts are filled by code from the records the tool used; the model only writes the text around them. Where the only source is a document or free text, a model may extract a fact, but it must cite the exact place (document, page, quoted words), and code checks that the quoted words are there before the fact counts.
 - Keep the normalising rules in one function used by both the tool and the gate, with tests, so they can't drift apart.

@@ -12,7 +12,7 @@ Two modes:
 - **Plan** (before the build): decide who uses it, for what, where, and what "usable" means here. Ends in `05-ui-spec.md`, whose core is a short list of usability done-tests.
 - **Review** (in QA, after a working build exists): use the thing the way a first-time user would, check it against those done-tests, and list every place a person would get stuck, misread or distrust it, with the fix, most serious first. Ends in `ux-review.md`.
 
-Works on any product, for any client. Needs no other skill and no connector.
+Works on any product, for any audience. Needs no other skill and no connector.
 
 ## How to work
 
@@ -32,23 +32,23 @@ Questions worth asking (pick the ones the inputs don't answer):
 1. Who opens this, how often, and what were they doing just before?
 2. What do they do today instead, and in what tool? (Their words for things come from here.)
 3. What decision or action should they leave with, and what happens if they get it wrong?
-4. What device and setting: desk, phone, between calls, shared screen?
+4. What device and setting: desk, phone, on the move, shared screen, gloves on?
 
 ### Work out
 
 1. **The user and the job, in their words.** One or two sentences: "<role> opens this when <trigger> to <job>, and is done when <outcome>." Note the skill level to assume. Default: busy, not technical, first time, no training, will not read instructions.
 2. **Where it should live.** The best interface may not be a new app: an email, a row in a sheet they already use, a message in their chat tool, a printout, a link inside an existing system. Pick the place with the least new habit to form. If a new screen is still right, say why.
 3. **The ten-second moment.** The one screen or message that must be understood at a glance: what it is, what needs attention, what to do first. Everything else is secondary.
-4. **The words.** A short glossary: the user's term for each thing, and the internal or technical term it replaces. No jargon, codes or internal ids on the primary screen.
+4. **The words.** A short glossary: the user's term for each thing, and the internal or technical term it replaces. No jargon, codes or internal ids on the primary screen, unless they are the users' own working words (an asset tag a technician reads off the machine stays).
 5. **The states that matter.** For the main screen: first use / empty, loading, normal, error, partial or stale data, uncertain (the system isn't sure), and needs a person. For each, one line on what the user sees and can do. Uncertain and needs-a-person states are where trust is won or lost; never show a guess as a fact.
 6. **Trust.** Every number and verdict on screen can say where it came from in one step (a source, a date, a "why"). Anything the system decided gets a way to disagree or hand it to a person.
 7. **Reach.** Who is excluded if this is mouse-only, desktop-only, colour-only, or English-only? Keep what the audience needs (often: keyboard, phone width, readable contrast, plain language); drop what it doesn't.
 8. **Reference patterns** (see below): two or three real products that solve the closest problem well, and what to borrow.
-9. **The second visit.** The tool has to earn its place next week, not only today. Say how new data gets in without the builder (who adds it, how, and how often), what is kept from last time (decisions the person made, overrides, links they confirmed, notes) so nothing is re-done, what changed since the last visit, and how results get back into the system the person already works in. If the answer is "the builder re-runs a script", say so plainly as a gap.
+9. **The second visit** (if it is used more than once). The tool has to earn its place on the next use, not only today. Say how new data gets in without the builder (who adds it, how, and how often), what is kept from last time (decisions the person made, overrides, links they confirmed, notes) so nothing is re-done, what changed since the last visit, and how results get back into the system the person already works in. If the answer is "the builder re-runs a script", say so plainly as a gap.
 
 ### Reference patterns (Mobbin, if connected)
 
-Search for the closest *concrete* screen or flow, not the abstract idea: "approval queue", "inbox with filters", "payment status list", "bank transaction detail", "error state with retry". Search 2-4 times with different concrete phrasings, for the platform the user will be on (web or ios). Look at the images, not just the app names; generic or abstract queries return weak matches.
+Search for the closest *concrete* screen or flow, not the abstract idea: "alert list with severity", "calendar day view", "document review side by side", "approval queue", "error state with retry". Search 2-4 times with different concrete phrasings, for the platform the user will be on (web or ios). Look at the images, not just the app names; generic or abstract queries return weak matches.
 
 For each pattern kept (two or three, not more): link to it, name what to borrow and why it fits this user, and what not to copy (density, features the user doesn't need). Borrow structure and behaviour, never another product's brand, look or text.
 
@@ -66,8 +66,8 @@ Write 5-8 tests, each one a pass/fail check that someone who didn't write the co
 - No screen needs documentation, a tooltip tour or an acronym to understand.
 - Works by keyboard alone and at phone width (only if the audience needs it).
 - The user's words from the glossary are the words on screen.
-- On a second visit, the user loads new data themselves in under a minute, sees what changed since last time, and no decision they already made has to be made again.
-- On real records, the share of items sent to a person stays under a ceiling agreed with the owner (write the number in the spec), so the tool cuts their work rather than moving it.
+- On a second visit, new data is there without the builder (it arrives by itself, or the user loads it in under a minute), sees what changed since last time, and no decision they already made has to be made again.
+- For a tool that routes items to people: on real records, the share of items sent to a person stays under a ceiling agreed with the owner (write the number in the spec), so the tool cuts their work rather than moving it.
 
 ### Output: `05-ui-spec.md`
 

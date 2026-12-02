@@ -27,8 +27,8 @@ Each guard below exists for one reason. If a reason doesn't apply to a project, 
 | --- | --- | --- |
 | Hard time limit on every agent call, cap checked before each call | A runaway agent or loop can burn money and time while nobody is watching. Stop buttons on a board only work if agents read them; a launcher that refuses to start a call works regardless. | `conductor.py call` refuses while Stop is on or recorded spend is at the cap, and kills a call at its limit. Cost is often unknown until a call ends, so the cap works between calls, not inside one. |
 | Done means the done-test passes | Agents report "done" optimistically. A test that the script runs is the cheapest truth there is, and it needs no person. | `conductor.py done` runs the test; the sweep and QA re-run it later to catch regressions. |
-| The output check in QA | Wrong or invented facts shown to users are the worst failure of a model-backed tool. It is automatic and needs no person. | A QA gate (`output-check` skill). |
-| A person's yes before anything reaches a customer or can't be undone | These are the only mistakes branches and rollbacks can't fix. | Tickets marked `customer_facing` can't finish without `approve`. |
+| The output check in QA | Wrong or invented facts shown to people are among the worst failures of a model-backed tool (for a tool that watches for rare events, missed events are the other; the evidence harness measures those). It is automatic and needs no person. | A QA gate (`output-check` skill). |
+| A person's yes before anything reaches people or systems outside the build, or can't be undone | These are the only mistakes branches and rollbacks can't fix. | Tickets marked `outside_effect` can't finish without `approve`. |
 | Scope changes go to the person | The plan is the person's. Agents may choose how, not what. | `scope` raises it; everything else keeps building. |
 | A different model reviews the plan, high-risk work and the final result | A model rarely catches its own blind spots. Limiting this to four points keeps the speed. | `plan-review` and `review` refuse a reviewer that is the same model as the author, or from the same vendor when vendors are set. |
 | Repeated failure goes to the person | A done-test that still fails after a second model's try, or QA failing two rounds in a row, means the plan or the approach is wrong, which is a call for the person. | Automatic hand-over. |
@@ -56,7 +56,7 @@ Set `"mode": "fast"` in `build/conductor.json` when the whole job has a few hour
 - **One plan-review round.** The cross-vendor review still runs once; sign-off is allowed with its open points listed (the ledger records them as accepted). Override with `max_plan_reviews`.
 - **No per-ticket reviews.** High-risk tickets finish when their done-test passes; the launcher logs each skipped review as a decision, and the final cross-model review in QA covers them.
 - **No board.** Leave `board.url` empty; the ledger and `status` are enough. Skip `sweep` and `board-batch`.
-- **Unchanged:** sign-off before build, the launcher's hard limits and fallbacks, done-tests, the output check in done-tests for anything that shows facts, waiting for a person on anything customer-facing or irreversible, and one QA round with fixes.
+- **Unchanged:** sign-off before build, the launcher's hard limits and fallbacks, done-tests, the output check in done-tests for anything that shows facts, waiting for a person on anything with an outside effect or that can't be undone, and one QA round with fixes.
 Plan for few, large tickets (one per working slice of the tool), each with a strong done-test.
 
 ## Setup (once per build)
@@ -71,24 +71,24 @@ Plan for few, large tickets (one per working slice of the tool), each with a str
 Goal: a plan clear enough that agents can build all of it without asking. Spend the person's time here.
 
 1. **Read the inputs fully:** scope, decision brief, UI spec, their open questions and their "No" lists. Anything on a No list or parked list stays out.
-2. **Write the goal** in one or two sentences a non-technical user would recognise, and who it is for. **Working and usable by a wide, low-skill audience is part of every goal.**
+2. **Write the goal** in one or two sentences a non-technical reader would recognise, and who it is for. **When people use the result directly, working and usable by a wide, low-skill audience is part of the goal.** For a result no person touches (a batch job, a data feed), usable means another builder can run, read and change it.
 3. **Write done-tests.** Each ticket gets one command that exits 0 only when it is done (a test file, a script, a check on an output). A done-test is only as strong as what it checks: "the file exists" lets invented rows through, so any ticket whose output shows facts to a user should run the output check in its done-test, not just at QA. Usability done-tests come from the UI spec (`05-ui-spec.md`), turned into automated checks where they can be and into the `ux-review` QA gate where they need a reviewer.
-4. **Cut tickets:** one shippable change each, grouped into milestones in build order: the thinnest end-to-end slice first, then the cases with a person in the loop, then automation of the safest cases last. Each milestone gets a time box marked `[Estimate]` with its basis.
-5. **Set boundaries:** what agents may touch, what they never touch, and which tickets are `customer_facing` (send a message, publish a link, write to another company's system, delete or migrate real data).
+4. **Cut tickets:** one shippable change each, grouped into milestones in build order: the thinnest end-to-end slice first, then the cases with a person in the loop, then automation of the safest cases last, if any are to be automated at all (some work must keep a person on every case). Each milestone gets a time box marked `[Estimate]` with its basis.
+5. **Set boundaries:** what agents may touch, what they never touch, and which tickets are `outside_effect` (send a message, publish a link, write to a system the build doesn't own, act on a device, delete or migrate real data). Older plans may say `customer_facing`; the script treats it the same.
 6. **Set roles and limits** (below), the budget cap, and the QA gates.
-7. **Label risk once.** Each ticket is `risk: "low"` or `"high"`. High means data handling, decision logic, anything customer-facing or irreversible. This decides, up front, where a second model looks, so it is never argued per step.
+7. **Label risk once.** Each ticket is `risk: "low"` or `"high"`. High means data handling, decision logic, anything with an outside effect or that can't be undone. This decides, up front, where a second model looks, so it is never argued per step.
 8. **Adversarial review of the plan: at least 1 round, at most 3.** A model from a different vendor than the plan's author attacks it, using the `adversarial-reviewer` skill when installed: wrong root problem, vague or untestable done-tests, missing edge cases, assumptions about the data, anything a low-skill user couldn't use, scope too big for the time boxes. Record each round with `plan-review --report <file> --reviewer-model <id> --author-model <id>` (blockers are counted from a JSON report's open blocker or Critical findings, or passed with `--blockers`). Revise the plan (`plan` again) after a round with blockers. Stop as soon as a round finds none. After a third round with blockers left, stop reviewing and take the open points to the person with the plan. Sign-off is refused until at least one round has run and either the last round was clean or three rounds are done. A plan changed after its last review must be reviewed again while rounds remain; after the third round, sign-off records the unreviewed changes and the open points the person accepted, so they show in the report.
 9. **Get one sign-off.** Show the goal, milestones, tickets with done-tests, boundaries, gates (including any that will be skipped) and the parked list. Ask the questions you still have, all at once. Record the yes with `conductor.py signoff --person <name> --where <link to their yes>`.
 
-Plan file, loaded with `conductor.py plan build/plan.json`:
+Plan file, loaded with `conductor.py plan build/plan.json`. Example (the goal and boundaries are made up; the shape is what matters):
 
 ```json
-{"goal": "AP staff see every carrier invoice that needs a look, with the reason, before paying.",
+{"goal": "Maintenance staff see each morning which machines drifted overnight, with the readings behind each flag.",
  "ux_spec": "discovery/05-ui-spec.md",
- "boundaries": ["read-only on source data", "never sends email"],
+ "boundaries": ["read-only on source data", "never switches equipment or sends alerts outside the team"],
  "milestones": [{"id": "m1", "name": "Thin slice", "timebox_minutes": 60, "basis": "[Estimate] small stub"}],
  "tickets": [{"id": "B-1", "title": "...", "milestone": "m1", "role": "code",
-              "done_test": "python -m pytest tests/test_x.py -q", "risk": "low", "customer_facing": false}]}
+              "done_test": "python -m pytest tests/test_x.py -q", "risk": "low", "outside_effect": false}]}
 ```
 
 ## The conductor model
@@ -112,18 +112,18 @@ Roles are configuration in `build/conductor.json`, never wired into this skill. 
 "roles": {
   "code":   {"command": ["<cli>", "-p", "{prompt}", "--model", "{model}"], "model": "<standard coding model>", "vendor": "<vendor A>", "timeout_s": 900, "quota_pool": "<vendor A plan>", "fallback": "<a role on another plan>"},
   "code_escalate": {"command": ["<cli>", "-p", "{prompt}", "--model", "{model}"], "model": "<stronger model>", "timeout_s": 1200},
-  "swarm":  {"command": ["<cli>", "-p", "/swarm {prompt}", "--model", "{model}"], "model": "<standard coding model>", "timeout_s": 1800, "parallel_only": true},
+  "swarm":  {"command": ["<multi-agent cli>", "{prompt}", "--model", "{model}"], "model": "<standard coding model>", "timeout_s": 1800, "parallel_only": true},
   "review": {"command": ["<other vendor cli>", "exec", "-m", "{model}", "{prompt}"], "model": "<review model>", "vendor": "<vendor B, not the builder's or conductor's>", "timeout_s": 600},
   "plan":   {"command": ["..."], "model": "<planning model>", "timeout_s": 600},
   "decide": {"command": ["..."], "model": "<classifier>", "timeout_s": 60}
 }
 ```
 
-- **The builder ladder.** Standard tickets go to `code`, the fast standard model at medium or high effort. Go up to `code_escalate` only for a reason, and log the reason with `decide`: the ticket spans several modules or needs a design choice the plan didn't settle; the standard model failed the same done-test twice with a different wrong approach each time; the work is subtle logic where a wrong answer still passes shallow tests (matching, money, dates, concurrency); or the context is too large for the standard model to hold. Tickets marked `parallel` can go to `swarm`, using the standard model unless the work itself is complex. Drop back to `code` for the next ticket.
+- **The builder ladder.** Standard tickets go to `code`, the fast standard model at medium or high effort. Go up to `code_escalate` only for a reason, and log the reason with `decide`: the ticket spans several modules or needs a design choice the plan didn't settle; the standard model failed the same done-test twice with a different wrong approach each time; the work is subtle logic where a wrong answer still passes shallow tests (matching, units and rounding, dates and time zones, concurrency); or the context is too large for the standard model to hold. Tickets marked `parallel` can go to `swarm`, using the standard model unless the work itself is complex. Drop back to `code` for the next ticket.
 - Code to the coding role; review from a different vendor than the builder, so no model passes its own work; typed yes/no or score calls to a decision-only model if there is one.
 - The conductor's own session can do any work itself; outside models go through `conductor.py call` so the limits hold.
 - A runner that lives on another computer must be run there. `preflight` shows which runners this machine has.
-- **Swarm or multi-agent builders** are just another role (for example `"swarm": {"command": ["<cli>", "-p", "/swarm {prompt}", "--model", "{model}", ...], "timeout_s": 1800}`), used only for tickets the plan marks `"parallel": true` (set `"parallel_only": true` on the role and the launcher refuses it elsewhere): work that splits into files that don't overlap. Caveats to plan around:
+- **Swarm or multi-agent builders** are just another role (for example `"swarm": {"command": ["<multi-agent cli>", "{prompt}", "--model", "{model}", ...], "timeout_s": 1800}`), used only for tickets the plan marks `"parallel": true` (set `"parallel_only": true` on the role and the launcher refuses it elsewhere): work that splits into files that don't overlap. Caveats to plan around:
   - A swarm can be slower than one strong single call on small jobs; give it large, cleanly separable tickets.
   - Set the runner's own timeout a little under the role's `timeout_s`, so the CLI stops its own workers before the launcher kills the call. Cutting a swarm off partway may leave half-written files: run it on a branch and let the done-test judge.
   - Its reported token count may cover only the coordinating agent, not its workers, so token-based spend reads low. Treat a swarm role as unpriced (or `subscription`) and rely on the time, call and quota limits.
@@ -152,7 +152,7 @@ After sign-off, run `conductor.py preflight`; it says the build is ready to run 
 | Inner loop: build, run the done-test, read the failure, fix, repeat | The same model, no reviewer | The done-test passes |
 | High-risk review | One review by a different model, once the ticket passes its own tests | `review <id> --reviewer-model <id> --builder-model <id> --blockers <n>`: zero blockers finishes the ticket; blockers send it back to the inner loop, then one more review |
 | Fresh eyes when stuck | After 3 failed tries, the ticket goes to a different model (role `fresh_eyes_role`, default `review`) with the failure and the code | Passes, or 3 more failures, then the person, with a note on whether the second model actually ran |
-| Final QA | Adversarial review plus the usability review (`usable-by-design`), both by a model that didn't build the work | See Phase 3 |
+| Final QA | Adversarial review, plus the usability review (`usable-by-design`) when people use the result, both by a model that didn't build the work | See Phase 3 |
 
 The plan review in Phase 1 is the fourth point. Nowhere else does a second model or a person get involved. Low-risk tickets finish the moment their done-test passes. Runners with a high fixed overhead per call should get fewer, larger calls: send a whole ticket or a whole review, not one function at a time.
 
@@ -190,7 +190,7 @@ Only these stop a ticket, and nothing else stops the build:
 | Trigger | What happens |
 | --- | --- |
 | Plan ready | One sign-off |
-| A `customer_facing` ticket is ready | It waits for `approve <id> --person <name> --where <link>`; other work continues |
+| An `outside_effect` ticket is ready | It waits for `approve <id> --person <name> --where <link>`; other work continues |
 | Scope change proposed | `scope` raises it; other work continues |
 | Plan review still has blockers after 3 rounds | The open points go to the person with the plan |
 | Same done-test still failing after a second model's try (6 tries), or QA failed two rounds running | Automatic hand-over with the evidence; other work continues |

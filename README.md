@@ -72,4 +72,4 @@ curl -sL https://raw.githubusercontent.com/SynSe7en7/agent-skills/main/install.s
 
 - Keep it stand-alone: no project, client, person or data names inside a skill. A dependency on another skill is allowed only by design, stated in a "Requires" line.
 - Code computes every number; a model only reads text and drafts. Never estimate tokens or cost.
-- Keep the human near the loop, not in it: hard stops only for Stop, a spend or time cap, and steps that can't be undone, face customers or spend money. Everything else is decide, log and continue.
+- Keep the human near the loop, not in it: hard stops only for Stop, a spend or time cap, and steps that can't be undone, reach people or systems outside the build, or spend money. Everything else is decide, log and continue.
