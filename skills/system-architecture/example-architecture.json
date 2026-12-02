@@ -81,62 +81,120 @@
       ]
     }
   ],
+  "alternatives": [
+    {
+      "rung": "no-new-system",
+      "option": "Pin a 'check the log first' rule and a printed rota in the shed",
+      "rejected_because": "fails N2 and N3: nobody reads the log before going out, which is the problem itself"
+    },
+    {
+      "rung": "existing-or-off-the-shelf",
+      "option": "Add a filtered view and conditional colours to the shared spreadsheet",
+      "rejected_because": "meets N1 and N2 on a laptop, but fails on phones for this group and cannot summarise comments (N3)"
+    },
+    {
+      "rung": "script-or-sheet",
+      "option": "A script that emails the list each morning",
+      "rejected_because": "meets N1 to N3, but volunteers do not share email reliably and the coordinator cannot upload (N4) without the builder"
+    },
+    {
+      "rung": "single-app",
+      "option": "One small web app with one database and a morning job",
+      "chosen": true,
+      "why": "lowest rung that meets every need"
+    }
+  ],
   "components": [
     {
       "id": "upload",
       "name": "Plot list upload",
       "kind": "source",
       "runs_on": "browser form",
-      "does": "Coordinator uploads plots.csv and watering_log.csv"
+      "does": "Coordinator uploads plots.csv and watering_log.csv",
+      "serves": [
+        "N4"
+      ],
+      "without_it": "the coordinator cannot change the plot list without the builder"
     },
     {
       "id": "web",
       "name": "Web page",
       "kind": "ui",
       "runs_on": "browser",
-      "does": "Shows today's list; no keys, calls the app only"
+      "does": "Shows today's list; no keys, calls the app only",
+      "serves": [
+        "N1"
+      ],
+      "without_it": "volunteers have nothing to open"
     },
     {
       "id": "app",
       "name": "App server",
       "kind": "api",
       "runs_on": "serverless function host",
-      "does": "Validates uploads, serves results, holds all keys"
+      "does": "Validates uploads, serves results, holds all keys",
+      "serves": [
+        "N1",
+        "N4"
+      ],
+      "without_it": "keys would have to sit in the browser and uploads would go unchecked"
     },
     {
       "id": "rules",
       "name": "Needs-water rules",
       "kind": "code",
       "runs_on": "serverless function host",
-      "does": "Computes days since last watering and rainfall skip from the log; all numbers come from here"
+      "does": "Computes days since last watering and rainfall skip from the log; all numbers come from here",
+      "serves": [
+        "N2"
+      ],
+      "without_it": "no exact, testable reason why a plot needs water"
     },
     {
       "id": "notes",
       "name": "Note writer",
       "kind": "model",
       "runs_on": "text model API",
-      "does": "Summarises log comments per plot in two lines; never sees or changes numbers"
+      "does": "Summarises log comments per plot in two lines; never sees or changes numbers",
+      "serves": [
+        "N3"
+      ],
+      "without_it": "comments stay unread; the list still works on rules alone"
     },
     {
       "id": "db",
       "name": "Database",
       "kind": "store",
       "runs_on": "managed Postgres (free tier)",
-      "does": "Plots, log rows, computed results, saved notes"
+      "does": "Plots, log rows, computed results, saved notes",
+      "serves": [
+        "N1",
+        "N4"
+      ],
+      "without_it": "the host keeps no files, so uploads and results vanish between requests"
     },
     {
       "id": "nightly",
       "name": "Morning job",
       "kind": "job",
       "runs_on": "host scheduler",
-      "does": "At 6 AM recomputes results and pre-writes notes so page loads never wait on the model"
+      "does": "At 6 AM recomputes results and pre-writes notes so page loads never wait on the model",
+      "serves": [
+        "N5"
+      ],
+      "without_it": "each page load would wait on the model and could pass the request timeout"
     },
     {
       "id": "today",
       "name": "Today list",
       "kind": "output",
       "runs_on": "browser",
-      "does": "Plot, reason in plain words, note, and a badge saying live, saved or rules only"
+      "does": "Plot, reason in plain words, note, and a badge saying live, saved or rules only",
+      "serves": [
+        "N1",
+        "N2"
+      ],
+      "without_it": "the result never reaches a person"
     }
   ],
   "stack_fit": [

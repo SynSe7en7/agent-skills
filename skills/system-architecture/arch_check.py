@@ -37,6 +37,8 @@ SCALE_WORDS = ("kubernetes", "k8s", "microservice", "message queue", "event bus"
                "sharding", "shard", "replica", "load balancer", "multi-region", "service mesh",
                "cache layer", "redis cache", "cqrs", "event sourcing")
 MAX_COMPONENTS = 12
+# The simplicity ladder, lowest rung first. Climb only when the rung below fails a need.
+RUNGS = ("no-new-system", "existing-or-off-the-shelf", "script-or-sheet", "single-app", "multi-part-system")
 
 # Strings that look like real credentials. Only the path is ever reported, never the value.
 SECRET_VALUE_PATTERNS = [
@@ -73,6 +75,7 @@ def blank(project="my-project"):
         "users": "",
         "scale": {"users": "", "records": "", "requests": "", "stated_by": "assumed"},
         "needs": [],
+        "alternatives": [],
         "components": [],
         "stack_fit": [],
         "flows": [],
@@ -158,6 +161,8 @@ def check(arch):
         for k in ("name", "runs_on", "does"):
             if not _txt(c.get(k)):
                 E.append(f"component {cid}: {k} missing")
+        if not _txt(c.get("without_it")):
+            E.append(f"component {cid}: without_it missing (what breaks if it is removed; if nothing, remove it)")
     if len(comps) > MAX_COMPONENTS:
         W.append(f"components: {len(comps)} is a lot for a small project (soft cap {MAX_COMPONENTS}); merge or defer")
 
@@ -349,6 +354,12 @@ def check(arch):
     # Needs: every need from the problem or solution is met by a component; every component serves a need.
     needs = need_list("needs")
     served = set()
+    for c in by_id.values():
+        for nid in c.get("serves") or []:
+            if nid not in {n.get("id") for n in needs if isinstance(n, dict)}:
+                E.append(f"component {c.get('id')}: serves unknown need {nid!r}")
+            else:
+                served.add(c.get("id"))
     for i, n in enumerate(needs):
         nid = n.get("id", f"needs[{i}]")
         if not _txt(n.get("need")):
@@ -362,9 +373,31 @@ def check(arch):
             if m not in by_id:
                 E.append(f"need {nid}: met_by unknown component {m!r}")
             served.add(m)
-    for cid, c in by_id.items():
-        if needs and cid not in served and c.get("kind") not in ("store", "source"):
-            W.append(f"component {cid}: serves no listed need; if nothing breaks without it, remove it")
+    for cid in by_id:
+        if needs and cid not in served:
+            E.append(f"component {cid}: serves no listed need; name the need in `serves` or remove the part")
+
+    # First principles: simpler options were weighed before building anything.
+    alts = arch.get("alternatives") if isinstance(arch.get("alternatives"), list) else []
+    if not isinstance(arch.get("alternatives"), list) or not alts:
+        E.append("alternatives: missing; weigh at least no new system and an existing or off-the-shelf tool first")
+    rungs = set()
+    for i, al in enumerate(alts):
+        rung = al.get("rung")
+        rungs.add(rung)
+        if rung not in RUNGS:
+            E.append(f"alternatives[{i}]: rung must be one of {list(RUNGS)}")
+        if not _txt(al.get("option")):
+            E.append(f"alternatives[{i}]: option missing")
+        if not al.get("chosen") and not _txt(al.get("rejected_because")):
+            E.append(f"alternatives[{i}] {al.get('option', '')}: rejected_because missing (which need it fails)")
+    if alts:
+        for r in ("no-new-system", "existing-or-off-the-shelf"):
+            if r not in rungs:
+                E.append(f"alternatives: the {r!r} option was not weighed")
+        chosen = [al for al in alts if al.get("chosen")]
+        if len(chosen) != 1:
+            E.append("alternatives: mark exactly one option chosen")
     if needs and not any(n.get("user_facing") for n in needs):
         W.append("needs: none marked user_facing; the spec step needs at least one capability a person uses")
 
@@ -463,8 +496,12 @@ def render(arch, result=None):
         f"**Preferred stack:** {stack_txt} ({inp.get('stack', {}).get('source', 'none given')})",
         _table(arch.get("needs", []), ["id", "need", "from", "user_facing", "met_by"],
                ["Need", "What", "From", "User-facing", "Met by"]),
+        "## Simplest workable option (first principles)",
+        _table(arch.get("alternatives", []), ["rung", "option", "chosen", "rejected_because"],
+               ["Rung", "Option", "Chosen", "Rejected because"]),
         "## Components and data flow", "```mermaid\n" + _mermaid(arch) + "\n```",
-        _table(arch.get("components", []), ["id", "kind", "runs_on", "does"], ["Id", "Kind", "Runs on", "Does"]),
+        _table(arch.get("components", []), ["id", "kind", "runs_on", "does", "serves", "without_it"],
+               ["Id", "Kind", "Runs on", "Does", "Serves", "Without it"]),
         "## Fit with the preferred stack",
         _table(arch.get("stack_fit", []), ["component", "uses", "fits", "note"],
                ["Component", "Uses", "Fits", "Gap or note"]),
@@ -527,6 +564,9 @@ def handoff(arch):
                        + [f"{b.get('name')}: {b.get('check')}" for b in arch.get("trust_boundaries", [])],
         "failure_behaviour": [{"when": f"{d.get('name')} is {'/'.join(d.get('failures') or [])}",
                                "tool_does": d.get("fallback"), "user_sees": d.get("user_sees")} for d in deps],
+        "why_this_shape": [{"option": al.get("option"), "rung": al.get("rung"), "chosen": bool(al.get("chosen")),
+                            "reason": al.get("why") if al.get("chosen") else al.get("rejected_because")}
+                           for al in arch.get("alternatives", [])],
         "first_release": {"path": names((arch.get("thin_path") or {}).get("steps", [])),
                           "acceptance": (arch.get("thin_path") or {}).get("done_test", "")},
         "non_goals": [{"item": d.get("item"), "why": d.get("why_not_now"), "revisit_when": d.get("bring_back_when")}
@@ -567,6 +607,8 @@ def handoff_md(h):
     L += ["", "### Constraints"] + [f"- {c}" for c in s["constraints"]]
     L += ["", "### When something fails"] + [f"- When {f['when']}: {f['tool_does']}. User sees: {f['user_sees']}"
                                              for f in s["failure_behaviour"]]
+    L += ["", "### Why this shape (simpler options weighed first)"] + [
+        f"- {'CHOSEN' if w['chosen'] else 'rejected'} ({w['rung']}): {w['option']}: {w['reason']}" for w in s["why_this_shape"]]
     L += ["", "### First release", f"- Path: {' -> '.join(s['first_release']['path'])}",
           f"- Acceptance: {s['first_release']['acceptance']}"]
     L += ["", "### Not in scope"] + ([f"- {n['item']} ({n['why']}; revisit when {n['revisit_when']})"

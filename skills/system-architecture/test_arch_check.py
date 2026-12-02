@@ -36,7 +36,7 @@ class TestExample(unittest.TestCase):
 
     def test_blank_fails_on_every_section(self):
         e = errs(ac.blank("x"))
-        for key in ("goal", "components", "flows", "needs", "decisions", "thin_path", "inputs.problem"):
+        for key in ("goal", "components", "flows", "needs", "alternatives", "decisions", "thin_path", "inputs.problem"):
             self.assertTrue(any(key in m for m in e), key)
 
 
@@ -235,6 +235,37 @@ class TestOutputs(unittest.TestCase):
             blank = os.path.join(t, "b.json")
             self.assertEqual(ac.main(["new", blank, "--project", "x"]), 0)
             self.assertEqual(ac.main(["check", blank]), 1)
+
+
+class TestFirstPrinciples(unittest.TestCase):
+    def test_lower_rungs_must_be_weighed(self):
+        a = ex()
+        a["alternatives"] = [x for x in a["alternatives"] if x["rung"] != "no-new-system"]
+        self.assertTrue(has(a, "'no-new-system' option was not weighed"))
+
+    def test_rejection_needs_reason_and_one_choice(self):
+        a = ex()
+        a["alternatives"][0]["rejected_because"] = ""
+        self.assertTrue(has(a, "rejected_because missing"))
+        a = ex()
+        a["alternatives"][0]["chosen"] = True
+        self.assertTrue(has(a, "exactly one option chosen"))
+
+    def test_component_must_earn_its_place(self):
+        a = ex()
+        a["components"][0]["without_it"] = ""
+        self.assertTrue(has(a, "without_it missing"))
+        a = ex()
+        a["components"].append({"id": "cache", "name": "Cache", "kind": "code", "runs_on": "server",
+                                "does": "keeps pages", "without_it": "slower pages"})
+        a["flows"].append({"from": "app", "to": "cache", "carries": "pages"})
+        a["stack_fit"].append({"component": "cache", "uses": "Python", "fits": "yes"})
+        self.assertTrue(has(a, "component cache: serves no listed need"))
+
+    def test_handoff_explains_shape(self):
+        w = ac.handoff(ex())["spec_step"]["why_this_shape"]
+        self.assertEqual(sum(1 for x in w if x["chosen"]), 1)
+        self.assertTrue(all(x["reason"] for x in w))
 
 
 if __name__ == "__main__":
