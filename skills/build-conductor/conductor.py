@@ -246,6 +246,27 @@ def hand_over(led, tid, reason, kind):
 
 
 # ---------------------------------------------------------------- setup and plan
+def vendor_of(cfg, model):
+    """Vendor for a model id, from the conductor entry or any role that names it. None when nobody said."""
+    if not model:
+        return None
+    c = cfg.get("conductor") or {}
+    if c.get("model") == model and c.get("vendor"):
+        return c["vendor"]
+    for r in (cfg.get("roles") or {}).values():
+        if r.get("model") == model and r.get("vendor"):
+            return r["vendor"]
+    return (cfg.get("vendors") or {}).get(model)
+
+
+def check_rotation(cfg, reviewer, author, what):
+    if reviewer and reviewer == author:
+        raise Refused(f"the {what}'s reviewer must be a different model from its author")
+    rv, av = vendor_of(cfg, reviewer), vendor_of(cfg, author)
+    if rv and av and rv == av:
+        raise Refused(f"the {what}'s reviewer ({reviewer}) is from the same vendor as its author ({author}); use another vendor")
+
+
 def cmd_init(s, a):
     os.makedirs(s.root, exist_ok=True)
     if os.path.exists(s.ledger_path) and not a.force:
@@ -254,6 +275,9 @@ def cmd_init(s, a):
         s.write(s.cfg_path, {"project": a.project, "roles": {}, "qa_gates": [], "done_test_timeout_s": 600,
                              "max_done_test_failures": 3, "max_qa_rounds": 2, "stale_minutes": 60,
                              "board": {"url": None}, "sweep_schedule": None,
+                             "conductor": {"model": None, "vendor": None, "options": [],
+                                           "_note": "The model running the conducting session: it plans, hands out tickets, judges results "
+                                                    "and decides escalations. Use a top-tier model. Reviewers must come from another vendor."},
                              "limits": {"max_calls": 60, "max_call_minutes": 120, "max_run_hours": 8},
                              "prices": {"_note": "Yours to maintain: dollars per million tokens per model id, "
                                                  "from your provider's price page, with the date you checked."}})
@@ -307,8 +331,10 @@ def cmd_plan_review(s, a):
     rounds = led.setdefault("plan_reviews", [])
     if len(rounds) >= cfg.get("max_plan_reviews", 3):
         raise Refused("three review rounds done; take the open points to the person with the plan")
-    if a.reviewer_model and a.reviewer_model == a.author_model:
-        raise Refused("the plan's reviewer must be a different model from its author")
+    a.author_model = a.author_model or (cfg.get("conductor") or {}).get("model")
+    if not a.author_model:
+        raise Refused("name the plan's author model (--author-model) or set conductor.model in conductor.json")
+    check_rotation(cfg, a.reviewer_model, a.author_model, "plan")
     r = json.load(open(a.report)) if a.report.endswith(".json") else None
     blockers = a.blockers if a.blockers is not None else (
         sum(1 for f in (r or {}).get("findings", []) if f.get("severity") in ("blocker", "critical", "Critical") and f.get("status", "open") == "open"))
@@ -474,10 +500,9 @@ def cmd_done(s, a):
 
 def cmd_review(s, a):
     """Record the cross-model review of a high-risk ticket. Blockers send it back to build."""
-    led = s.ledger()
+    led, cfg = s.ledger(), s.cfg()
     t = ticket(led, a.id)
-    if a.reviewer_model and a.reviewer_model == a.builder_model:
-        raise Refused("the reviewer must be a different model from the builder")
+    check_rotation(cfg, a.reviewer_model, a.builder_model, "ticket")
     t["review"] = {"report": a.report, "reviewer_model": a.reviewer_model, "builder_model": a.builder_model,
                    "blockers": a.blockers, "at": now()}
     t["state"] = "done" if a.blockers == 0 and t["state"] == "review" else "doing"
@@ -656,6 +681,14 @@ def cmd_preflight(s, a):
         found = bool(exe) and any(os.access(os.path.join(d, exe), os.X_OK) for d in os.environ.get("PATH", "").split(os.pathsep))
         rows.append((f"role:{name}", found and bool(r.get("timeout_s")),
                      f"{exe} {'found' if found else 'not on this machine'}, limit {r.get('timeout_s')}s"))
+    c = cfg.get("conductor") or {}
+    rv = vendor_of(cfg, (cfg["roles"].get("review") or {}).get("model"))
+    clash = [w for w, m in (("conductor", c.get("model")), ("builder", (cfg["roles"].get("code") or {}).get("model")))
+             if rv and vendor_of(cfg, m) == rv]
+    rows.append(("conductor", bool(c.get("model")) and not clash,
+                 (f"{c.get('model')} ({c.get('vendor') or 'vendor not set'}), declared, not verified by this script"
+                  if c.get("model") else "conductor.model not set (name the top-tier model running this session)")
+                 + (f"; review role shares a vendor with the {', '.join(clash)}" if clash else "")))
     unmetered = [n for n, r in cfg["roles"].items() if not r.get("usage") and r.get("billing") != "subscription"]
     lim = cfg.get("limits") or {}
     rows.append(("spend-limits", ctl.get("budget_usd") is not None or any(lim.values()), cap_mode(cfg, led, ctl)))
@@ -741,7 +774,7 @@ def cmd_finish(s, a):
             m[k] = m.get(k, 0) + v
     rec = {"skill": "build-conductor", "skill_version": "2026-12-02", "run_id": f"build-conductor-{now()}",
            "started_at": ev[0]["at"] if ev else None, "ended_at": now(), "actor": a.actor,
-           "model": a.model, "session": a.session,
+           "model": a.model or (s.cfg().get("conductor") or {}).get("model"), "session": a.session,
            "tokens": {"by_model": by_model, "source": "runner-reported per call; vendors count cache differently, do not sum across models"} if by_model
                      else {"input": None, "output": None, "cache_read": None, "cache_write": None, "source": "none"},
            "cost_usd": spent if led["calls"] and not unknown else None,
@@ -765,7 +798,7 @@ def main():
     sp = ap.add_subparsers(dest="cmd", required=True)
     p = sp.add_parser("init"); p.add_argument("--project", required=True); p.add_argument("--budget", type=float); p.add_argument("--force", action="store_true")
     p = sp.add_parser("plan"); p.add_argument("file")
-    p = sp.add_parser("plan-review"); p.add_argument("--report", required=True); p.add_argument("--reviewer-model", required=True); p.add_argument("--author-model", required=True); p.add_argument("--blockers", type=int)
+    p = sp.add_parser("plan-review"); p.add_argument("--report", required=True); p.add_argument("--reviewer-model", required=True); p.add_argument("--author-model"); p.add_argument("--blockers", type=int)
     p = sp.add_parser("review"); p.add_argument("id"); p.add_argument("--report", required=True); p.add_argument("--reviewer-model", required=True); p.add_argument("--builder-model", required=True); p.add_argument("--blockers", type=int, required=True)
     p = sp.add_parser("signoff"); p.add_argument("--person", required=True); p.add_argument("--where", required=True)
     p = sp.add_parser("start"); p.add_argument("id"); p.add_argument("--agent", default="agent")

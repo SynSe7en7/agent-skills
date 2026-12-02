@@ -30,7 +30,7 @@ Each guard below exists for one reason. If a reason doesn't apply to a project, 
 | The output check in QA | Wrong or invented facts shown to users are the worst failure of a model-backed tool. It is automatic and needs no person. | A QA gate (`output-check` skill). |
 | A person's yes before anything reaches a customer or can't be undone | These are the only mistakes branches and rollbacks can't fix. | Tickets marked `customer_facing` can't finish without `approve`. |
 | Scope changes go to the person | The plan is the person's. Agents may choose how, not what. | `scope` raises it; everything else keeps building. |
-| A different model reviews the plan, high-risk work and the final result | A model rarely catches its own blind spots. Limiting this to four points keeps the speed. | `plan-review` and `review` refuse a reviewer that is the same model as the author. |
+| A different model reviews the plan, high-risk work and the final result | A model rarely catches its own blind spots. Limiting this to four points keeps the speed. | `plan-review` and `review` refuse a reviewer that is the same model as the author, or from the same vendor when vendors are set. |
 | Repeated failure goes to the person | A done-test that still fails after a second model's try, or QA failing two rounds in a row, means the plan or the approach is wrong, which is a call for the person. | Automatic hand-over. |
 
 Everything else is the agent's call: order of work, who does what, libraries, structure, and any choice that can be undone. **Reversibility replaces approval:** work on a branch or in a sandbox, so anything can be rolled back, then let it run. **Decide and continue:** when a reversible choice comes up, take the recommended option, log it with `decide` (what, why, how to undo it) where the person can see and overturn it, and keep going.
@@ -48,13 +48,13 @@ Everything else is the agent's call: order of work, who does what, libraries, st
 | An architecture map (`dev-board-architecture`) | Updates the nodes a milestone changed and posts a run, at each milestone | Notes changed steps in the decisions log |
 | Discovery hand-offs (`03-ai-scope.md`, `04-decision-brief.md`, `05-ui-spec.md` from `usable-by-design`) | Plans from them | Asks the few questions it needs and plans from the answers |
 | Quality skills (`output-check`, `evidence-harness`, `usable-by-design` review mode, `adversarial-reviewer`, `security-reviewer`, `data-intake-check`) | Runs them as QA gates | Lists each missing gate as skipped |
-| Several models | Routes work to the role that fits | Runs every role on the current session's model and says so |
+| Several models | Conducts on a top-tier model, routes work to the role that fits, reviews from another vendor | Runs every role on the current session's model and says so |
 
 ## Setup (once per build)
 
 1. **The script.** `conductor.py` (Python 3.9+, standard library only) ships beside this file. Copy it into the project at `tools/conductor/conductor.py`. If no copy is beside this file, ask the user for it; never rewrite it from memory. Run `python conductor.py -h` for the commands.
 2. `python conductor.py init --project "<name>" --budget <dollars>` creates `build/` with `conductor.json`, `ledger.json`, `control.json` and `events.jsonl`.
-3. Fill `build/conductor.json`: `roles`, `qa_gates`, `fresh_eyes_role`, `max_done_test_failures` (default 3), `max_plan_reviews` (default 3), `stale_minutes`, `board.url` and `sweep_schedule`.
+3. Fill `build/conductor.json`: `conductor` (below), `roles`, `qa_gates`, `fresh_eyes_role`, `max_done_test_failures` (default 3), `max_plan_reviews` (default 3), `stale_minutes`, `board.url` and `sweep_schedule`.
 4. Work on a branch or in a sandbox, so anything the build does can be rolled back.
 
 ## Phase 1. Plan (invest here)
@@ -82,16 +82,29 @@ Plan file, loaded with `conductor.py plan build/plan.json`:
               "done_test": "python -m pytest tests/test_x.py -q", "risk": "low", "customer_facing": false}]}
 ```
 
+## The conductor model
+
+The conductor is the session running this skill: it writes the plan, hands out tickets, judges results and decides when to escalate. That judgment is where a weak model costs most, so **run the conducting session on a top-tier model**, not the standard builder. Name it in `conductor.json`:
+
+```json
+"conductor": {"model": "<top-tier model id>", "vendor": "<vendor>", "options": ["<top-tier model A>", "<top-tier model B>"]}
+```
+
+Example (one setup, not a requirement): `"options": ["gemini-4-neon-high", "Mythos 5.2"]`, with the standard builder one tier down and the reviewer from a third vendor.
+
+- **Vendor rotation.** Give every role and the conductor a `vendor`. The plan's reviewer must come from a different vendor than the conductor (who wrote the plan), and a ticket's reviewer from a different vendor than its builder. `plan-review` defaults the author to `conductor.model`; both review commands refuse a same-vendor reviewer. `preflight` flags a review role that shares a vendor with the conductor or the builder.
+- **Limit:** the script records the conductor model you declare; it can't check which model the session is actually running. Set it to the truth, and `finish` writes it in the run record.
+
 ## Roles and limits
 
-Roles are configuration in `build/conductor.json`, never wired into this skill. Each names a runner, a model and a hard time limit:
+Roles are configuration in `build/conductor.json`, never wired into this skill. Each names a runner, a model, its vendor and a hard time limit:
 
 ```json
 "roles": {
-  "code":   {"command": ["<cli>", "-p", "{prompt}", "--model", "{model}"], "model": "<standard coding model>", "timeout_s": 900},
+  "code":   {"command": ["<cli>", "-p", "{prompt}", "--model", "{model}"], "model": "<standard coding model>", "vendor": "<vendor A>", "timeout_s": 900},
   "code_escalate": {"command": ["<cli>", "-p", "{prompt}", "--model", "{model}"], "model": "<stronger model>", "timeout_s": 1200},
   "swarm":  {"command": ["<cli>", "-p", "/swarm {prompt}", "--model", "{model}"], "model": "<standard coding model>", "timeout_s": 1800, "parallel_only": true},
-  "review": {"command": ["<other vendor cli>", "exec", "-m", "{model}", "{prompt}"], "model": "<review model>", "timeout_s": 600},
+  "review": {"command": ["<other vendor cli>", "exec", "-m", "{model}", "{prompt}"], "model": "<review model>", "vendor": "<vendor B, not the builder's or conductor's>", "timeout_s": 600},
   "plan":   {"command": ["..."], "model": "<planning model>", "timeout_s": 600},
   "decide": {"command": ["..."], "model": "<classifier>", "timeout_s": 60}
 }
