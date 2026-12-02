@@ -16,6 +16,7 @@ Stand-alone, reusable skills for planning, building and checking AI-assisted too
 | Plan | `usable-by-design` (plan mode) | `05-ui-spec.md` with usability done tests | nothing |
 | Build | `build-conductor` | runs the plan to done tests; `conductor.py` is its launcher | a plan; a dev board optional |
 | Build | `data-intake-check` (full) | data intake report | the data |
+| Build | `jev-decisions` | Jev as a decision step: closed questions, cutoff and hand-off, saved replay, rules fallback; `jev_decisions.py` is its module | a Jev key for live calls (replay and rules need none) |
 | Gate | `output-check` | run-time gate on every fact the tool shows | the tool |
 | QA | `evidence-harness` | accuracy bench and misses write-up | known answers |
 | QA | `adversarial-reviewer` | ranked findings with evidence | finished work |
@@ -34,6 +35,7 @@ Each skill runs on its own. When a dev board exists, skills show their results o
 | `templates/dev-board/template.html` | Board page source with `{{PROJECT}}` and `{{PREFIX}}` placeholders. The `dev-board` skill also reads a published copy. |
 | `templates/dev-board/arch-module.html` | The Architecture tab module, spliced into a board page between its markers |
 | `tools/workflow-settings/wfctl.py` | The one tool for changing a workflow config file safely (type and bound checks, conflict check, version bump). Standard-library Python. Tests: `python3 -m pytest tools/workflow-settings` |
+| `skills/jev-decisions/jev_decisions.py` | The Jev client module (pinned version, saved answers, cutoff bench). Tests: `python3 skills/jev-decisions/test_jev_decisions.py` |
 | `skills/build-conductor/conductor.py` | The build conductor's launcher (time and call caps, run records) |
 | `docs/TELEMETRY.md` | The run-record convention every skill follows |
 
