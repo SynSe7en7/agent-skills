@@ -34,6 +34,8 @@ Open the work as its intended user would, with no context. Note within two minut
 
 List every factual claim and number in the output, on screen or in the document. For each, trace it to the source and recompute it. Mark each claim `verified`, `wrong` (with the right value), or `unsupported` (no source found). Invented names, ids, figures, dates or quotes are critical.
 
+When the output covers many records, don't try to read them all: recompute every summary and headline figure by script, check a stratified sample of at least 10 shown items (including edge cases and hand-offs) against their sources, and, if the tool has an output gate, confirm it ran on every item.
+
 ### 3. Break it
 
 Try to make it fail, and record what happened:

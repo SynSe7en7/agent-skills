@@ -18,6 +18,10 @@ Works on any product, for any audience. Needs no other skill and no connector.
 
 Goal-first. The spec states outcomes and tests, not a component list; the builder chooses how. Keep each mode to what changes the result. If a section below doesn't apply, skip it and say so in one line. No invented facts: anything about the users that nobody said and no data shows is marked `[Assumption]` and listed as a question for whoever can answer it.
 
+## Short form (when the whole job has hours, not weeks)
+
+Say "short form". In plan mode, skip the reference-pattern search and write only the user and job line, the ten-second moment, the key states, the second visit and four or five done-tests, into the build plan or a half-page `05-ui-spec.md` (it says `Form: short`). Keep review mode, cut to 5 to 10 minutes: screenshots of the main screen and the second-visit flow, a cold look by a second model, and the done-tests.
+
 ## Plan mode
 
 ### Inputs
@@ -91,6 +95,12 @@ Project: <name> | Date: <date> | Builds on: 03 (yes/no), 04 (yes/no)
 
 ## States
 | State | What the user sees | What they can do |
+
+## The second visit
+- New data in, without the builder: <who, how, under a minute>
+- Kept from last time: <decisions, overrides, notes>
+- What changed since last time: <how it is shown>
+- Hand-off ceiling: <largest share of items sent to a person that the owner accepts>
 
 ## Reference patterns
 - <app / screen, link> - borrow <x> because <y>; don't copy <z>

@@ -70,7 +70,7 @@ Apply 80/20 again inside Round 1's slice. Which sub-segment, step or failure ins
 
 ### Round 3: The under-1%
 
-Drill until the problem is concrete enough to act on soon, within the time the work has: a named process step, a specific handoff, a decision that gets made badly, a field that is wrong, a queue that backs up. Test it with: "If we fixed only this, what would change by the next checkpoint you care about, and how would we see it?" If the answer is vague, run another round. There is no upper limit on rounds; there is a lower limit of three.
+Drill until the problem is concrete enough to act on soon, within the time the work has: a named process step, a specific handoff, a decision that gets made badly, a field that is wrong, a queue that backs up. Test it with: "If we fixed only this, what would change by the next checkpoint you care about, and how would we see it?" If the answer is vague, run another round. There is no upper limit on rounds; there is a lower limit of three (one drill-down round in short form).
 
 ### Confidence gate (mandatory)
 
@@ -120,7 +120,7 @@ Confirmed with user: yes / no (<their words>)
 
 ## Done when
 
-- At least three drill-down rounds are complete.
+- At least three drill-down rounds are complete (in short form: Round 0 and one drill-down round, and the file says `Form: short`).
 - The bedrock statement names a specific process, segment or decision, and is actionable within the time available.
 - Every number in the file is tagged and none is invented.
 - The user has confirmed bedrock, or explicitly stopped early.

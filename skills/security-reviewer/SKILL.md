@@ -67,7 +67,7 @@ Any text the model reads that came from outside (notes, messages, form answers, 
 
 ### 5. Dependencies and deployment basics
 
-- Run the ecosystem audit (`npm audit --omit=dev`, `pip-audit`, or equivalent). Report only high or critical issues reachable in this app; list the rest as a count.
+- Run the ecosystem audit (`npm audit --omit=dev`, `pip-audit`, or equivalent) if the tool is already installed; if not, list it under "Not checked" rather than installing new tools during the review. Report only high or critical issues reachable in this app; list the rest as a count.
 - Check the deploy: HTTPS only, debug mode off, verbose error pages and stack traces off, source maps not public (or holding no secrets), CORS not `*` on endpoints that write or spend.
 - Check basic headers on the live URL: `curl -sI <url>`. Missing CSP or other headers are low severity unless the app renders untrusted HTML.
 - Confirm the hosting env vars hold the keys (not the repo) and that preview deployments don't expose a different, unprotected copy.

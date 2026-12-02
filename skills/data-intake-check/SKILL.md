@@ -65,7 +65,7 @@ For other shapes, the same idea (what is there, what is missing, what is malform
 
 ### 3b. Gaps the tool needs filled (only when allowed)
 
-If the work needs data the folder doesn't have and the brief or the owner allows making it, write it into a separate folder (for example `data/made_up/`) with a README: what is missing, why it is needed, how it was generated (script and seed, so it can be rebuilt), and how it differs from what real data would look like. Never edit or add to the raw files. List each made-up file in the report under its own heading, so every later figure that uses it can be labelled.
+If the work needs data the folder doesn't have and the brief or the owner allows making it, write it into a separate folder (for example `data/made_up/`) with a README: what is missing, why it is needed, how it was generated (script and seed, so it can be rebuilt), and how it differs from what real data would look like. Never edit or add to the raw files. List each made-up file in the report under its own heading, so every later figure that uses it can be labelled. Any figure that uses it is reported twice, real-only and with made-up data, and the real-only one is the headline.
 
 ### 4. Classify each finding
 

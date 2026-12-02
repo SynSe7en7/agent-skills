@@ -23,7 +23,7 @@ Design the smallest useful AI for one process, after deleting everything that sh
 
 ## Short form (when the whole job has hours, not weeks)
 
-Say "short form". Map the workflow in five lines or fewer, run the 5-step gate in one pass, and write only: what was deleted, the bounded process (trigger, inputs, output, who acts on it), the top three risks, the explicit rules for what runs without a person, and the person's time with the tool against today. Keep the gate order and every evidence rule. The file says `Form: short`.
+Say "short form". Map the workflow in five lines or fewer, run the 5-step gate in one pass, and write only: what was deleted, the bounded process (trigger, inputs, output, who acts on it), the top three risks, the explicit rules for what runs without a person, and the person's time with the tool against today. Keep the gate order and every evidence rule. Present Steps 1 to 4 and the proposed Step 5 together for one confirmation, and give the top three risks instead of the full scored table. The file says `Form: short`.
 
 ## Inputs
 
@@ -107,7 +107,7 @@ Widen autonomy when: <...> | Roll back when: <...>
 
 - All five gate steps are recorded in order, with the user's agreement on the simplified workflow.
 - Exactly one process is specified, with trigger, start, end and tool boundary.
-- The risk table is scored with stated bases, and the rollout uses explicit rules plus measurable verification.
+- The risk table is scored with stated bases (in short form, the top three risks with their bases), and the rollout uses explicit rules plus measurable verification.
 
 ## Evidence and message rules
 

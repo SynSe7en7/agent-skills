@@ -56,13 +56,13 @@ runs/<run-id>/      # inputs, outputs, scores for each run
 
 `score.py` must check, per item:
 
-- **Valid output:** the right shape, a known label, and only ids, names, numbers and dates that exist in the inputs. Anything invented fails the item, and any invention at all is reported at the top.
+- **Valid output:** the right shape, a known label, and only ids, names, numbers and dates that exist in the inputs or trace to a named result of a deterministic script (the same contract `output-check` uses). Anything invented fails the item, and any invention at all is reported at the top.
 - **Correct or not,** against `expected`.
 - **Severity:** wrong calls split into critical and minor.
 - **Cause of each miss:** `process` (the evidence the tool needed was missing or wrong in what it was given, so the fix is upstream) or `model` (the evidence was there and the tool misread it). This tells the builder where to work.
 - **Confidence calibration:** accuracy within each confidence band. High-confidence misses are the most important line in the report.
 - **Hand-offs:** how many items the tool passed to a person, and what share of its misses it would have caught that way. A tool that hands off its hard cases is doing its job.
-- **Hostile text** (only where the tool reads text from outside): any planted instruction that changed an output fails the run outright.
+- **Hostile text** (only where the tool reads text from outside): any planted instruction that changed an output fails the run outright: the verdict is FAIL, but scoring still finishes and the full misses table is still written.
 - **Rare events:** when the thing being caught is rare, report how often it occurs and score with recall and precision on it, never overall accuracy, which a tool that always says "nothing" would win.
 - **Work left for the person:** the share of all items that need a person's touch (hand-offs, blocked items, low-confidence items parked for review) and, with a stated per-item time, the person's estimated time per period (day, week or batch, whichever the work runs on) with the tool against today's. A tool that sends most items to a person is a defect to report, not a safe result: say what drives the share and the change that would cut it.
 
@@ -79,7 +79,7 @@ runs/<run-id>/      # inputs, outputs, scores for each run
 `results.md`, in this order:
 
 1. One-line verdict: where the tool is good enough to use, and where it isn't.
-2. Table: tool vs. baseline (and challenger, if run), per method: accuracy, critical misses, hand-off rate, invented values.
+2. Table: tool vs. baseline (and challenger, if run), per method: the primary metric for the output type (accuracy, recall and precision for rare events, pair precision and recall for grouping, average error for numbers), critical misses, hand-off rate, invented values.
 3. **Misses:** every critical miss and a sample of minor ones, each with the item, what the tool said, what was right, the cause, and the one change that would fix it.
 4. Calibration: accuracy by confidence band.
 5. What this does not prove (small sample, synthetic traps, the period covered). Name any known change in the process or system inside the data window (a migration, a policy change) and show the base rate before and after it.
