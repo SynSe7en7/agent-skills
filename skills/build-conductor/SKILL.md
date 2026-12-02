@@ -191,7 +191,7 @@ The ledger can't prove a person typed `approve`, `signoff` or `resume`; it recor
 
 ## Telemetry
 
-At the end of each use, append one run record to `.skill-runs/runs.jsonl` following the skill telemetry convention (`conductor.py finish` does this): skill name, start and end time, outcome, every gate with pass/fail/skip from the last QA round, every item handed to a person with the reason, and output paths. Model, session, tokens and cost appear only when the runner reported them, marked with their source; otherwise `null`. Never estimate them. If a dev board with a `skill_runs` collection exists, write the same record there too. Logging never blocks or changes the work.
+At the end of each use, append one run record to `.skill-runs/runs.jsonl` following the skill telemetry convention (`conductor.py finish` does this): skill name, start and end time, outcome, every gate with pass/fail/skip from the last QA round, every item handed to a person with the reason, and output paths. Model, session, tokens and cost appear only when the runner reported them or the user's price table priced them, marked with their source; otherwise `null`. Every non-null cost carries `cost_basis`: `actual` when the runner billed it, `estimated` when it came from the price table; a total with any estimate in it is `estimated` with a `cost_note` saying it is mixed. A subscription runner's printed list price stays in `list_price_usd`, never in cost. Never invent a figure. If a dev board with a `skill_runs` collection exists, write the same record there too. Logging never blocks or changes the work.
 
 ## Done when
 

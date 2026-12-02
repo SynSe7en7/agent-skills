@@ -106,6 +106,15 @@ def ticket(led, tid):
     raise SystemExit(f"no ticket {tid}")
 
 
+def cost_basis(led):
+    """Telemetry convention: 'actual' only when every priced call was billed as reported; any estimate makes the total an estimate."""
+    kinds = {c.get("cost_basis") or ("actual" if c.get("usage_source") == "runner" else "estimated")
+             for c in led["calls"] if c.get("cost_usd") is not None}
+    if not kinds:
+        return None
+    return "actual" if kinds == {"actual"} else "estimated"
+
+
 def spend(led):
     calls = led.get("calls", [])
     known = sum(c["cost_usd"] for c in calls if c.get("cost_usd") is not None)
@@ -414,7 +423,8 @@ def cmd_call(s, a):
         source = "tokens x user price table" if cost is not None else "tokens only, no price"
     rec = {"ticket": a.ticket, "role": a.role, "model": role.get("model"), "agent": a.agent, "started_at": started,
            "seconds": round(time.time() - t0, 1), "outcome": outcome, "cost_usd": cost, "tokens": tokens or None,
-           "usage_source": source or "none", "billing": billing, "quota_remaining": quota, "list_price_usd": list_cost}
+           "usage_source": source or "none", "billing": billing, "quota_remaining": quota, "list_price_usd": list_cost,
+           "cost_basis": None if cost is None else ("actual" if source == "runner" else "estimated")}
     led = s.ledger()
     led["calls"].append(rec)
     s.save(led, dict(type="call", ticket=a.ticket, role=a.role, outcome=outcome))
@@ -735,6 +745,9 @@ def cmd_finish(s, a):
            "tokens": {"by_model": by_model, "source": "runner-reported per call; vendors count cache differently, do not sum across models"} if by_model
                      else {"input": None, "output": None, "cache_read": None, "cache_write": None, "source": "none"},
            "cost_usd": spent if led["calls"] and not unknown else None,
+           "cost_basis": cost_basis(led) if led["calls"] and not unknown else None,
+           "cost_note": ("mixed total: runner-billed and price-table estimates; treat as an estimate"
+                         if len({c.get("cost_basis") for c in led["calls"] if c.get("cost_usd") is not None}) > 1 else None),
            "outcome": "aborted" if ctl["paused"] else "handed_off" if open_h else "ok" if len(done) == len(led["tickets"]) else "blocked",
            "summary": f"{len(done)}/{len(led['tickets'])} tickets done, {len(led['qa_rounds'])} QA rounds, "
                       f"{len(led['decisions'])} decisions logged, {len(open_h)} waiting on a person",
