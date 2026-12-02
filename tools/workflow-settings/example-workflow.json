@@ -1,0 +1,141 @@
+{
+ "workflow": "support-router",
+ "name": "Support ticket router (example)",
+ "prefix": "SUP",
+ "version": 1,
+ "updated": "2026-12-02T15:00:00Z",
+ "updated_by": "setup",
+ "nodes": {
+  "SUP-01": {
+   "title": "Ticket intake",
+   "required": true,
+   "enabled": true,
+   "settings": {
+    "statuses": {
+     "type": "choice",
+     "value": "open-only",
+     "options": [
+      "open-only",
+      "all"
+     ],
+     "label": "Which tickets to route"
+    }
+   }
+  },
+  "SUP-02": {
+   "title": "Classify ticket",
+   "enabled": true,
+   "settings": {
+    "model": {
+     "type": "choice",
+     "value": "keywords",
+     "options": [
+      "keywords",
+      "decision-model"
+     ],
+     "label": "Classifier. If the decision model is unreachable, every ticket goes to a person."
+    },
+    "min_confidence": {
+     "type": "number",
+     "value": 0.7,
+     "min": 0.5,
+     "max": 0.99,
+     "label": "Below this, the ticket goes to a person"
+    }
+   }
+  },
+  "SUP-03": {
+   "title": "Route to a team",
+   "enabled": true,
+   "settings": {
+    "routes": {
+     "type": "routes",
+     "targets": [
+      "billing",
+      "tech",
+      "accounts",
+      "person"
+     ],
+     "fields": [
+      "label",
+      "confidence",
+      "subject",
+      "body",
+      "organization"
+     ],
+     "label": "First matching rule wins",
+     "value": {
+      "rules": [
+       {
+        "if": {
+         "field": "confidence",
+         "op": "lte",
+         "value": 0.0
+        },
+        "to": "person"
+       },
+       {
+        "if": {
+         "field": "label",
+         "op": "equals",
+         "value": "billing"
+        },
+        "to": "billing"
+       },
+       {
+        "if": {
+         "field": "label",
+         "op": "in",
+         "value": [
+          "bug",
+          "outage",
+          "how-to"
+         ]
+        },
+        "to": "tech"
+       },
+       {
+        "if": {
+         "field": "label",
+         "op": "equals",
+         "value": "account"
+        },
+        "to": "accounts"
+       }
+      ],
+      "default": "person"
+     }
+    }
+   }
+  },
+  "SUP-04": {
+   "title": "Autoresponder draft",
+   "enabled": false,
+   "settings": {
+    "teams": {
+     "type": "choice",
+     "value": "tech",
+     "options": [
+      "tech",
+      "billing",
+      "accounts",
+      "tech+accounts"
+     ],
+     "label": "Teams whose tickets get a drafted reply"
+    },
+    "instructions": {
+     "type": "text",
+     "value": "Answer only from the knowledge base. Cite the article id. If no article fits, draft nothing.",
+     "max": 4000,
+     "label": "Instructions for the reply drafter"
+    }
+   }
+  },
+  "SUP-05": {
+   "title": "Person queue",
+   "required": true,
+   "enabled": true,
+   "settings": {}
+  }
+ }
+}

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Add a job, name missing</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5FBF}a:hover{color:#143F80}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #F7F7F5; color: #1A1A1A; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column;">
+<header style="padding: 24px 20px 12px; display: flex; flex-direction: column; gap: 4px;">
+<h1 style="margin: 0; font-size: 26px; font-weight: 700;">Add a job</h1>
+<p style="margin: 0; font-size: 15px; color: #4A4A4A;">Copy one slip. It shows on today's list straight away.</p>
+</header>
+<form style="padding: 8px 20px; display: flex; flex-direction: column; gap: 18px;">
+<div style="display: flex; flex-direction: column; gap: 6px;"><label for="bike" style="font-size: 15px; font-weight: 600;">Bike</label><input id="bike" type="text" value="Old road bike" style="min-height: 48px; padding: 0 12px; font: 16px Inter, system-ui, sans-serif; border: 1px solid #8C8C86; border-radius: 10px; background: #FFFFFF;"></div>
+<div style="display: flex; flex-direction: column; gap: 6px;"><label for="owner" style="font-size: 15px; font-weight: 600;">Owner's first name</label><input id="owner" type="text" aria-invalid="true" aria-describedby="owner-err" style="min-height: 48px; padding: 0 12px; font: 16px Inter, system-ui, sans-serif; border: 2px solid #8A2C0D; border-radius: 10px; background: #FFFFFF;"><p id="owner-err" style="margin: 0; font-size: 14px; font-weight: 600; color: #8A2C0D;">Add the owner's first name so the fixer can call them.</p></div>
+<div style="display: flex; flex-direction: column; gap: 6px;"><label for="fault" style="font-size: 15px; font-weight: 600;">What's wrong</label><textarea id="fault" rows="5" style="padding: 10px 12px; font: 16px Inter, system-ui, sans-serif; border: 1px solid #8C8C86; border-radius: 10px; background: #FFFFFF; resize: vertical;">the 3 speed hub slips into neutral going uphill and the gears click when I pedal hard, it started after the winter</textarea></div>
+<button type="button" style="min-height: 48px; font: 600 17px Inter, system-ui, sans-serif; color: #FFFFFF; background: #1F5FBF; border: 0; border-radius: 10px;">Add job</button>
+</form>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
