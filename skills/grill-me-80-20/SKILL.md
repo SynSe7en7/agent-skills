@@ -1,0 +1,125 @@
+---
+name: "grill-me-80-20"
+description: "Interrogate a messy business problem, founder pitch or client complaint before any solution - recursive 80/20 drill-down (20% to 4% to under 1%), first principles and 5 Whys, ends in 01-root-problem.md."
+---
+
+# Grill me 80/20
+
+Find the one concrete root problem worth acting on this week, before anyone talks about solutions. Works for any company, industry or engagement. Needs no other skill.
+
+## Operating rules
+
+- **Read-only and advisory.** No code, no tool pitches, no solution ideas while this skill runs. If a solution comes up (from you or the client), park it in a "Parked ideas" list and keep digging. The urge to answer early is the thing this skill exists to resist.
+- **3-4 questions per round, never more.** Each question targets one gap. Ask for numbers, names of segments, examples and dates, not opinions.
+- **Push back on vagueness.** "We have a sales problem", "efficiency", "communication" are not answers. Reply with the sharper question: which deals, which stage, how many, since when, compared to what.
+- **Steel-man before you dismantle.** Before challenging a belief, state the strongest version of it in one sentence and why a smart person would hold it. Then test it.
+- **Label every claim.** Every finding carries one tag:
+  - `[Said]` the client or interviewee stated it (quote or close paraphrase, with who said it)
+  - `[Data]` a source shows it (name the file, report or system and the figure)
+  - `[Inferred]` your reasoning from the above (say from what)
+  - `[Estimate]` a number nobody measured; give the basis and a range, never a bare point figure
+  Never turn `[Said]` or `[Inferred]` into `[Data]` by repetition. Never invent a figure to fill a gap; write "unknown" and make it a question. Never expand a code, abbreviation or cut-off name (a warehouse code, a ship-to nickname, an account prefix) into a full name unless that name appears in a source or someone said it; use the code as written until then. Before you link two records in front of the client (a call to an order, a payment to an invoice, a sheet row to an account), check that the dates are in the right order and that the link is unique; if not, call the link a guess.
+- **"Your call" is delegation, not confirmation.** When the user hands a confirmation back to you, write the file anyway (progress doesn't wait) and record `Confirmed with user: no (delegated)` in it.
+
+## Two ways to run it
+
+Pick from context, or ask once if unclear.
+
+- **Live mode:** the user is the person being grilled. Ask the round's questions directly and wait.
+- **Relay mode:** the user is interviewing someone else (a client, a stakeholder, an AI persona in chat, a survey). For each round, output the next 3-4 questions ready to paste, each with one line on why it matters and what answer would change the diagnosis. Then wait for the user to paste the answers back, and continue. Keep the questions neutral and non-leading so the user can put them to anyone.
+
+In both modes, after each answer set, give a 3-5 line read-back: what you now believe, its tag, and what is still unknown.
+
+## Inputs
+
+- The surface problem in the user's words (required).
+- Any context: who the client is, what data exists, constraints, deadlines. Optional.
+- Any data the user can share (exports, reports, metrics). Optional but preferred; compute figures from it with code, never by eyeballing.
+- A previous hand-off file, if one exists. Optional.
+- Before using a field in a calculation, look at its min, max and spread. A field that is capped, uniform or otherwise implausible is a finding to raise, not an input.
+
+## The method
+
+### Round 0: Surface symptom
+
+Restate the problem in one sentence. Ask what triggered the conversation now, who feels the pain, and how they would know it was fixed. Record the client's own words verbatim. In both modes, hear the client's version before showing any figures from the data; start sharing data from Round 1, so it doesn't steer their first answers. If several people own the problem, ask each one once, in their own words, what the problem is and what number tells them. Disagreement between them is a finding.
+
+### Assumption audit (runs in every round)
+
+For each belief that comes up, sort it:
+- **Fact:** verifiable, and either verified or checkable from a named source.
+- **Convention:** "that's how our industry works", "we've always done it this way", a policy nobody can trace to a reason.
+- **Belief:** a hypothesis held without evidence.
+
+Every number a stakeholder states goes into the audit with where it came from, even if it seems off-topic.
+
+Run up to 5 Whys on any convention or belief that sits on the critical path. Stop asking why when the answer is a physical, legal, financial or customer reality that would hold at any company.
+
+### Round 1: The top 20%
+
+Find the 20% of customers, products, workflows, staff or recurring issues that drive 80% of the profit, the cost, or the pain. Ask for the distribution, not the anecdote ("Of the last 50 escalations, how many were about X?"). If data exists, ask for it and rank it. Output: the named slice and how big it is, tagged.
+
+### Round 2: The 4%
+
+Apply 80/20 again inside Round 1's slice. Which sub-segment, step or failure inside that 20% carries most of the weight? Output: the narrower slice, tagged.
+
+### Round 3: The under-1%
+
+Drill until the problem is concrete enough to act on this week: a named process step, a specific handoff, a decision that gets made badly, a field that is wrong, a queue that backs up. Test it with: "If we fixed only this, what would change by next Friday, and how would we see it?" If the answer is vague, run another round. There is no upper limit on rounds; there is a lower limit of three.
+
+### Confidence gate (mandatory)
+
+Before writing the hand-off:
+1. State the bedrock problem in one sentence.
+2. Give your confidence as High / Medium / Low, with the 1-3 facts it rests on and the biggest thing that would prove it wrong.
+3. Ask the user directly: "Have we hit bedrock, or is there a level below this?" Do not finish until they confirm. If they disagree, run another round.
+
+Stop early only if the user says stop; then write the file with confidence marked Low and the open questions listed.
+
+## Output: `01-root-problem.md`
+
+Write to the folder the user names, or `./discovery/` by default. Keep it to about one page.
+
+```markdown
+# 01 Root problem
+Engagement: <client or project, as the user names it> | Date: <date> | Mode: live / relay
+Interviewed: <role(s), not personal details unless the user wants them>
+
+## Surface symptom
+<one sentence, client's words in quotes>
+
+## Assumption audit
+| Belief | Type (fact / convention / belief) | Evidence and tag | Survived? |
+|---|---|---|---|
+
+## Recursive 80/20 drill-down
+| Round | Slice | Size / weight | Tag | Key evidence |
+|---|---|---|---|---|
+| 1 (20%) | | | | |
+| 2 (4%) | | | | |
+| 3 (<1%) | | | | |
+
+## Bedrock problem statement
+<one or two sentences: who, what breaks, where, how often, what it costs>
+Confidence: High / Medium / Low, because <...>. Would be wrong if <...>.
+Confirmed with user: yes / no (<their words>)
+
+## Open questions
+- <unknown> - who could answer it
+
+## Parked ideas (not evaluated)
+- <solution ideas that came up; for later skills>
+```
+
+## Done when
+
+- At least three drill-down rounds are complete.
+- The bedrock statement names a specific process, segment or decision, and is actionable this week.
+- Every number in the file is tagged and none is invented.
+- The user has confirmed bedrock, or explicitly stopped early.
+
+**Next:** if data is available, run the `data-intake-check` skill in light mode on this file's `[Said]` and `[Inferred]` claims before mapping constraints. It writes `01b-data-reality.md`, which the later discovery steps pick up.
+
+## Telemetry
+
+At the end of each use, append one run record to `.skill-runs/runs.jsonl` at the repo or working-folder root (create it if missing; skip with a one-line note if nothing is writable): skill name, run id, start and end time, outcome (`ok`, `blocked`, `handed_off`, `failed` or `aborted`), the confidence gate with its result, number of rounds and whether bedrock was confirmed or delegated, open questions passed to a person, and output paths. Add model, session, tokens and cost only when the runner reports them, marking where they came from; otherwise leave them `null`. Never estimate them. If a dev board with a `skill_runs` collection exists, write the same record there too. Logging never blocks or changes the work.

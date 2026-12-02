@@ -1,0 +1,1155 @@
+<!-- arch-viewer:start v3 -->
+<style>
+/* Architecture viewer (add-on). A canvas of the systems the project builds: one card per node with a fixed ID,
+   arrows that show which way data moves, a status each agent reports, and a directions box per node.
+   Reads meta/architecture and the collections nodes, edges and runs. Off until meta/architecture.enabled is true. */
+:root {
+  --x-bg: var(--bg, #EDF0F2); --x-lane: var(--lane, #E1E6EA); --x-surface: var(--surface, #FFFFFF); --x-fg: var(--fg, #1D2430);
+  --x-muted: var(--muted, #5A6472); --x-line: var(--line, #CDD5DC); --x-ink: var(--ink, #0B6E8C); --x-inkbg: var(--inkbg, #DDEFF4);
+  --x-call: var(--call, #A3245F); --x-callbg: var(--callbg, #F7E1EB); --x-ok: var(--ok, #2F7A43); --x-okbg: var(--okbg, #E0F0E3);
+  --x-warn: var(--warn, #93600B); --x-warnbg: var(--warnbg, #F8ECD5); --x-plum: var(--plum, #6E4A8E); --x-plumbg: var(--plumbg, #EEE6F5);
+  --x-kraft: var(--kraft, #8A5A2B); --x-kraftbg: var(--kraftbg, #F3E9DC); --x-shade: var(--shade, rgba(20, 26, 34, .4));
+  --x-dot: rgba(29, 36, 48, .13);
+  --x-display: var(--display, system-ui, sans-serif); --x-body: var(--body, system-ui, sans-serif); --x-mono: var(--mono, ui-monospace, Menlo, monospace);
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --x-bg: var(--bg, #12161B); --x-lane: var(--lane, #181E25); --x-surface: var(--surface, #1F262E); --x-fg: var(--fg, #E4E8ED);
+  --x-muted: var(--muted, #9CA6B3); --x-line: var(--line, #2F3944); --x-ink: var(--ink, #4FC0DE); --x-inkbg: var(--inkbg, #15323C);
+  --x-call: var(--call, #F07AAE); --x-callbg: var(--callbg, #3A1B2A); --x-ok: var(--ok, #7CCB8E); --x-okbg: var(--okbg, #183022);
+  --x-warn: var(--warn, #E7B159); --x-warnbg: var(--warnbg, #352915); --x-plum: var(--plum, #C59BE0); --x-plumbg: var(--plumbg, #2A1F31);
+  --x-kraft: var(--kraft, #D9A56E); --x-kraftbg: var(--kraftbg, #2E2418); --x-shade: var(--shade, rgba(0, 0, 0, .58)); --x-dot: rgba(228, 232, 237, .09); } }
+:root[data-theme="dark"] {
+  --x-bg: var(--bg, #12161B); --x-lane: var(--lane, #181E25); --x-surface: var(--surface, #1F262E); --x-fg: var(--fg, #E4E8ED);
+  --x-muted: var(--muted, #9CA6B3); --x-line: var(--line, #2F3944); --x-ink: var(--ink, #4FC0DE); --x-inkbg: var(--inkbg, #15323C);
+  --x-call: var(--call, #F07AAE); --x-callbg: var(--callbg, #3A1B2A); --x-ok: var(--ok, #7CCB8E); --x-okbg: var(--okbg, #183022);
+  --x-warn: var(--warn, #E7B159); --x-warnbg: var(--warnbg, #352915); --x-plum: var(--plum, #C59BE0); --x-plumbg: var(--plumbg, #2A1F31);
+  --x-kraft: var(--kraft, #D9A56E); --x-kraftbg: var(--kraftbg, #2E2418); --x-shade: var(--shade, rgba(0, 0, 0, .58)); --x-dot: rgba(228, 232, 237, .09); }
+
+body:not(.view-architecture) #architecture-view { display: none !important; }
+#architecture-view [hidden], .xa-sheet[hidden], .xa-shade[hidden], .xa-toast[hidden] { display: none !important; }
+body.view-architecture .wrap > :not(.head):not(#views):not(#architecture-view) { display: none !important; }
+#architecture-view { display: grid; gap: 10px; min-width: 0; font-family: var(--x-body); color: var(--x-fg); }
+#architecture-view[hidden] { display: none !important; }
+.xa-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.xa-bar .sp { flex: 1 1 auto; }
+.xa-chip { border: 1px solid var(--x-line); background: var(--x-surface); color: var(--x-fg); border-radius: 6px; padding: 5px 10px; font: 700 .8rem var(--x-body); cursor: pointer; }
+.xa-chip[aria-pressed="true"] { background: var(--x-fg); color: var(--x-bg); border-color: var(--x-fg); }
+.xa-btn { border: 1px solid var(--x-ink); background: var(--x-ink); color: var(--x-surface); border-radius: 6px; padding: 6px 12px; font: 700 .84rem var(--x-body); cursor: pointer; }
+.xa-btn.ghost { background: transparent; color: var(--x-ink); }
+.xa-btn.danger { background: transparent; color: var(--x-call); border-color: var(--x-call); }
+.xa-btn[disabled] { opacity: .5; cursor: default; }
+.xa-sum { display: flex; flex-wrap: wrap; gap: 4px 18px; font: 500 .82rem var(--x-mono); color: var(--x-muted); align-items: baseline; }
+.xa-sum b { font: 700 1.05rem var(--x-display); color: var(--x-fg); margin-right: 3px; font-variant-numeric: tabular-nums; }
+.xa-sum .bad b { color: var(--x-call); }
+.xa-sum .open b { color: var(--x-ink); }
+.xa-truth { font-size: .8rem; color: var(--x-muted); max-width: 100ch; margin: 0; }
+.xa-truth b { color: var(--x-fg); }
+
+.xa-vp { position: relative; height: clamp(420px, calc(100vh - 260px), 900px); border: 1px solid var(--x-line); border-radius: 10px; overflow: hidden; touch-action: none; cursor: grab;
+  background-color: var(--x-bg); background-image: radial-gradient(var(--x-dot) 1.2px, transparent 1.3px); background-size: 22px 22px; }
+.xa-vp.panning { cursor: grabbing; }
+.xa-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.xa-svg { position: absolute; left: 0; top: 0; overflow: visible; width: 1px; height: 1px; pointer-events: none; }
+.xa-svg .hit { stroke: transparent; stroke-width: 16; fill: none; pointer-events: stroke; cursor: pointer; }
+.xa-svg .ln { fill: none; stroke: var(--x-muted); stroke-width: 2; }
+.xa-svg .pk { fill: var(--x-ink); stroke: var(--x-bg); stroke-width: 1.5; }
+.xa-svg g.feedback .pk { fill: var(--x-bg); stroke: var(--x-muted); }
+.xa-svg g.control .pk { fill: var(--x-plum); }
+.xa-svg g.s-fail .pk { display: none; }
+.xa-svg .hd { fill: var(--x-muted); }
+.xa-svg g.feedback .ln { stroke-dasharray: 6 5; }
+.xa-svg g.control .ln { stroke: var(--x-plum); } .xa-svg g.control .hd { fill: var(--x-plum); }
+.xa-svg g.s-ok .ln { stroke: var(--x-ok); } .xa-svg g.s-ok .hd { fill: var(--x-ok); }
+.xa-svg g.s-fail .ln { stroke: var(--x-call); } .xa-svg g.s-fail .hd { fill: var(--x-call); }
+.xa-svg g.sel .ln { stroke-width: 3.5; }
+.xa-svg text { font: 600 11px var(--x-mono); fill: var(--x-muted); paint-order: stroke; stroke: var(--x-bg); stroke-width: 4px; }
+.xa-svg .tmp { fill: none; stroke: var(--x-ink); stroke-width: 2; stroke-dasharray: 5 4; }
+.xa-noflow .xa-svg .pk { display: none; }
+@media (prefers-reduced-motion: reduce) { .xa-svg .pk { display: none; } }
+
+.xn { position: absolute; width: 210px; background: var(--x-surface); color: var(--x-fg); border: 1px solid var(--x-line); border-top: 4px solid var(--k, var(--x-muted)); border-radius: 8px; padding: 8px 10px 9px; display: grid; gap: 4px; text-align: left; cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; font: inherit; }
+.xn:hover, .xn.sel { border-color: var(--x-ink); border-top-color: var(--k, var(--x-ink)); }
+.xn.sel { box-shadow: 0 0 0 2px var(--x-ink); }
+.xn.lifted { box-shadow: 0 14px 30px rgba(20, 26, 34, .25); z-index: 5; cursor: grabbing; }
+.xn .top { display: flex; justify-content: space-between; gap: 6px; align-items: center; }
+.xn .id { font: 600 .74rem var(--x-mono); color: var(--x-ink); }
+.xn .kd { font: 600 .62rem/1 var(--x-mono); letter-spacing: .05em; text-transform: uppercase; color: var(--k, var(--x-muted)); background: var(--kb, var(--x-lane)); border-radius: 4px; padding: 3px 5px; white-space: nowrap; }
+.xn .tt { font: 600 .92rem/1.25 var(--x-display); overflow-wrap: anywhere; }
+.xn .ds { font-size: .78rem; color: var(--x-muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.xn .st { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; font: 600 .7rem var(--x-mono); color: var(--x-muted); }
+.xa-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--x-line); display: inline-block; flex: none; }
+.xa-dot.ok { background: var(--x-ok); } .xa-dot.warn { background: var(--x-warn); } .xa-dot.fail { background: var(--x-call); }
+.xa-dot.running { background: var(--x-ink); } .xa-dot.blocked { background: var(--x-plum); }
+.xn .dir { color: var(--x-ink); background: var(--x-inkbg); border-radius: 4px; padding: 2px 5px; }
+.xn .old { color: var(--x-warn); }
+.xn-port { position: absolute; width: 16px; height: 16px; border-radius: 50%; top: calc(50% - 8px); background: var(--x-surface); border: 2px solid var(--x-ink); }
+.xn-port.out { right: -9px; cursor: crosshair; }
+.xn-port.in { left: -9px; border-color: var(--x-line); pointer-events: none; }
+.xn-port.out::after { content: ""; position: absolute; inset: -10px; }
+.k-source { --k: var(--x-ink); --kb: var(--x-inkbg); } .k-agent { --k: var(--x-plum); --kb: var(--x-plumbg); }
+.k-code { --k: var(--x-muted); --kb: var(--x-lane); } .k-check { --k: var(--x-warn); --kb: var(--x-warnbg); }
+.k-human { --k: var(--x-call); --kb: var(--x-callbg); } .k-output { --k: var(--x-ok); --kb: var(--x-okbg); }
+.k-store { --k: var(--x-kraft); --kb: var(--x-kraftbg); }
+
+.xa-zoom { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 4px; }
+.xa-zoom button { width: 34px; height: 34px; border: 1px solid var(--x-line); background: var(--x-surface); color: var(--x-fg); border-radius: 6px; font: 700 1rem var(--x-body); cursor: pointer; }
+.xa-zoom button.wide { width: auto; padding: 0 10px; font-size: .8rem; }
+.xa-legend { position: absolute; left: 10px; bottom: 10px; display: flex; flex-wrap: wrap; gap: 4px; max-width: calc(100% - 200px); pointer-events: none; }
+.xa-legend span { font: 600 .62rem/1 var(--x-mono); text-transform: uppercase; letter-spacing: .05em; padding: 4px 6px; border-radius: 4px; color: var(--k); background: var(--kb); }
+.xa-hint { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); background: var(--x-fg); color: var(--x-bg); font: 600 .8rem var(--x-body); padding: 6px 12px; border-radius: 6px; pointer-events: none; max-width: calc(100% - 20px); }
+.xa-empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--x-muted); text-align: center; padding: 20px; pointer-events: none; }
+
+.xa-list { display: grid; gap: 6px; }
+.xa-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; background: var(--x-surface); border: 1px solid var(--x-line); border-left: 4px solid var(--k, var(--x-line)); border-radius: 8px; padding: 9px 12px; text-align: left; cursor: pointer; color: var(--x-fg); font: inherit; }
+.xa-row .id { font: 600 .76rem var(--x-mono); color: var(--x-ink); }
+.xa-row .tt { font: 600 .95rem var(--x-display); }
+.xa-row .nx { grid-column: 2 / -1; font: 500 .74rem var(--x-mono); color: var(--x-muted); }
+.xa-row .st { display: flex; gap: 6px; align-items: center; font: 600 .72rem var(--x-mono); color: var(--x-muted); }
+
+.xa-shade { position: fixed; inset: 0; background: var(--x-shade); z-index: 50; }
+.xa-sheet { position: fixed; top: 0; right: 0; bottom: 0; width: min(560px, 100%); background: var(--x-surface); color: var(--x-fg); z-index: 51; overflow-y: auto; padding: calc(16px + env(safe-area-inset-top, 0px)) 20px calc(28px + env(safe-area-inset-bottom, 0px)); display: grid; gap: 16px; align-content: start; border-left: 1px solid var(--x-line); font: 15px/1.5 var(--x-body); }
+.xa-sheet h2 { font: 700 1.3rem/1.2 var(--x-display); margin: 0; }
+.xa-sheet p { margin: 0; }
+.xa-sheet .top { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.xa-sheet .meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.xa-sheet .id { font: 600 .9rem var(--x-mono); color: var(--x-ink); }
+.xa-sheet .kd { font: 600 .66rem/1 var(--x-mono); letter-spacing: .05em; text-transform: uppercase; color: var(--k); background: var(--kb); border-radius: 4px; padding: 4px 6px; }
+.xa-sec { display: grid; gap: 6px; min-width: 0; }
+.xa-sec-t { font: 600 .72rem var(--x-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--x-muted); display: flex; justify-content: space-between; gap: 8px; }
+.xa-status { border: 1px solid var(--x-line); border-radius: 8px; padding: 10px 12px; display: grid; gap: 4px; background: var(--x-bg); }
+.xa-status .ln1 { display: flex; gap: 8px; align-items: center; font-weight: 700; }
+.xa-status .when { font: 500 .76rem var(--x-mono); color: var(--x-muted); }
+.xa-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; font-size: .88rem; margin: 0; }
+.xa-facts dt { color: var(--x-muted); font: 600 .74rem var(--x-mono); padding-top: 2px; }
+.xa-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.xa-facts code { font: 500 .8rem var(--x-mono); }
+.xa-links { display: flex; flex-wrap: wrap; gap: 6px; }
+.xa-links button { border: 1px solid var(--x-line); background: var(--x-surface); color: var(--x-fg); border-radius: 6px; padding: 4px 8px; font: 600 .78rem var(--x-mono); cursor: pointer; }
+.xa-dirs { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.xa-dirs li { border-left: 3px solid var(--x-ink); padding: 2px 0 2px 10px; font-size: .9rem; }
+.xa-dirs li.done { border-left-color: var(--x-ok); } .xa-dirs li.declined { border-left-color: var(--x-muted); color: var(--x-muted); }
+.xa-dirs li.ack { border-left-color: var(--x-warn); }
+.xa-dirs time { font: 500 .72rem var(--x-mono); color: var(--x-muted); display: block; }
+.xa-dirs .ans { display: block; margin-top: 3px; font-size: .86rem; color: var(--x-muted); }
+.xa-dirs .ans::before { content: "Agent: "; font-weight: 700; color: var(--x-fg); }
+.xa-box { border: 1px solid var(--x-line); border-left: 4px solid var(--x-ink); border-radius: 8px; background: var(--x-bg); padding: 10px 12px 12px; display: grid; gap: 8px; }
+.xa-sheet textarea, .xa-sheet input.t, .xa-sheet select { width: 100%; font: inherit; font-size: .92rem; color: var(--x-fg); background: var(--x-surface); border: 1px solid var(--x-line); border-radius: 6px; padding: 7px 10px; box-sizing: border-box; }
+.xa-sheet textarea { min-height: 4.5em; resize: vertical; line-height: 1.45; }
+.xa-sheet label.f { font: 600 .72rem var(--x-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--x-muted); }
+.xa-row2 { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.xa-row2 > .grow { flex: 1 1 160px; }
+.xa-ok { font-size: .84rem; color: var(--x-ok); font-weight: 700; }
+.xa-err { font-size: .84rem; color: var(--x-call); font-weight: 700; }
+.xa-note { font-size: .82rem; color: var(--x-muted); }
+.xa-hist { margin: 0; padding: 0 0 0 12px; list-style: none; display: grid; gap: 6px; border-left: 2px solid var(--x-line); }
+.xa-hist li { font-size: .85rem; }
+.xa-hist time { font: 500 .72rem var(--x-mono); color: var(--x-muted); display: block; }
+.xa-toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 60; background: var(--x-fg); color: var(--x-bg); border-radius: 8px; padding: 9px 14px; font: 600 .88rem var(--x-body); max-width: calc(100% - 32px); }
+.xn.off { opacity: .55; border-style: dashed; }
+.xn .cfg { font: 600 .66rem/1 var(--x-mono); border-radius: 4px; padding: 3px 5px; margin-left: 4px; background: var(--x-warnbg); color: var(--x-warn); }
+.xn .cfg.offt { background: var(--x-line); color: var(--x-muted); }
+.xa-cfg { display: grid; gap: 10px; }
+.xa-cfg .row { display: grid; gap: 4px; }
+.xa-cfg .cur { font: 500 .72rem var(--x-mono); color: var(--x-muted); }
+.xa-cfg .sw { display: flex; gap: 8px; align-items: center; font-size: .9rem; }
+.xa-rt { display: grid; gap: 6px; }
+.xa-rt .r { display: grid; grid-template-columns: 1fr .9fr 1fr 1fr auto; gap: 4px; align-items: center; }
+.xa-rt .r select, .xa-rt .r input { padding: 5px 6px !important; font-size: .82rem !important; }
+.xa-rt .r .fixed { grid-column: 1 / 5; font: 500 .78rem var(--x-mono); color: var(--x-muted); }
+@media (max-width: 640px) { .xa-rt .r { grid-template-columns: 1fr 1fr; } }
+.xa-chg { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.xa-chg li { font-size: .85rem; border: 1px solid var(--x-line); border-radius: 6px; padding: 6px 9px; display: grid; gap: 2px; }
+.xa-chg .what { font: 600 .8rem var(--x-mono); overflow-wrap: anywhere; }
+.xa-chg .tag { font: 700 .64rem/1 var(--x-mono); text-transform: uppercase; letter-spacing: .05em; border-radius: 4px; padding: 3px 5px; justify-self: start; }
+.xa-chg .tag.pending { background: var(--x-warnbg); color: var(--x-warn); }
+.xa-chg .tag.applied { background: var(--x-line); color: var(--x-fg); }
+.xa-chg .tag.live { background: var(--x-okbg, var(--x-line)); color: var(--x-ok); }
+.xa-chg .tag.superseded { background: var(--x-line); color: var(--x-muted, var(--x-fg)); text-decoration: line-through; }
+.xa-chg .tag.rejected, .xa-chg .tag.withdrawn { background: var(--x-line); color: var(--x-call); }
+.xa-preview { background: var(--x-warnbg); color: var(--x-warn); border-radius: 8px; padding: 10px 14px; font-weight: 600; font-size: .9rem; }
+@media (max-width: 640px) { .xa-legend { display: none; } .xn { width: 180px; } }
+</style>
+
+<section id="architecture-view" aria-label="Architecture" hidden>
+  <div class="xa-bar">
+    <div class="xa-row2" id="xa-systems" role="group" aria-label="System"></div>
+    <span class="sp"></span>
+    <div class="xa-row2" role="group" aria-label="Layout">
+      <button class="xa-chip" type="button" id="xa-mode-canvas" aria-pressed="true">Canvas</button>
+      <button class="xa-chip" type="button" id="xa-mode-list" aria-pressed="false">List</button>
+    </div>
+    <select class="xa-chip" id="xa-run" aria-label="Show status from"></select>
+    <button class="xa-btn ghost" type="button" id="xa-chgbtn" hidden>Changes</button>
+    <button class="xa-btn ghost" type="button" id="xa-runnow" hidden>Run now</button>
+    <button class="xa-btn" type="button" id="xa-add">Add node</button>
+  </div>
+  <div class="xa-sum" id="xa-sum" aria-live="polite"></div>
+  <div class="xa-vp" id="xa-vp" tabindex="-1">
+    <div class="xa-world" id="xa-world">
+      <svg class="xa-svg" id="xa-svg" aria-hidden="true"></svg>
+      <div id="xa-nodes"></div>
+    </div>
+    <div class="xa-legend" id="xa-legend" aria-hidden="true"></div>
+    <div class="xa-zoom">
+      <button type="button" class="wide" id="xa-flowbtn" aria-pressed="true">Flow</button>
+      <button type="button" class="wide" id="xa-tidy">Tidy</button>
+      <button type="button" class="wide" id="xa-fit">Fit</button>
+      <button type="button" id="xa-zout" aria-label="Zoom out">−</button>
+      <button type="button" id="xa-zin" aria-label="Zoom in">+</button>
+    </div>
+    <p class="xa-hint" id="xa-hint" hidden></p>
+    <div class="xa-empty" id="xa-empty" hidden></div>
+  </div>
+  <div class="xa-list" id="xa-list" hidden></div>
+  <p class="xa-truth"><b>What is live here:</b> the map, your drags, your directions and every report an agent writes appear for everyone the moment they are saved. <b>What is not:</b> status is the last report an agent wrote, with its time, never a running feed. Agents read your directions when they next check the board, unless "Send now" is set up and works for you. <b>Settings</b> you change on a node are saved as pending changes. They change the running system only when an agent applies them to the workflow file, and they show as live only once a run reports that config version. Drag from the dot on a card's right edge to another card to connect them. Drag the background to pan, scroll or pinch to zoom.</p>
+</section>
+<div class="xa-shade" id="xa-shade" hidden></div>
+<aside class="xa-sheet" id="xa-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="xa-title"></aside>
+<p class="xa-toast" id="xa-toast" role="status" hidden></p>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const KINDS = { source: 'Data in', agent: 'AI agent', code: 'Code step', check: 'Check', human: 'Human', output: 'Output', store: 'Store' };
+  const STATES = { ok: 'OK', warn: 'Warning', fail: 'Failed', running: 'Running', blocked: 'Blocked', idle: 'Idle' };
+  const DIRSTATE = { open: 'Open', ack: 'Picked up', done: 'Done', declined: 'Declined' };
+  const LIVE_SERVER = 'Claude Code Remote';
+  const NW = () => (innerWidth <= 640 ? 180 : 210);
+
+  let db = null, user = null, myId = null, canWrite = true, names = {};
+  let meta = null, nodes = [], edges = [], runs = [], tickets = [], changes = [];
+  let sys = null, runSel = 'latest', mode = 'canvas', flow = true, enabled = false, preview = false, started = false;
+  let view = { x: 40, y: 40, k: 1 }, fitted = {}, selNode = null, selEdge = null, openKind = null, openId = null;
+  let live = null; // null = not checked, {send, fire} = tools the viewer can call
+
+  const ui = (() => { try { return JSON.parse(localStorage.getItem('arch-ui') || '{}'); } catch { return {}; } })();
+  const keepUi = () => { try { localStorage.setItem('arch-ui', JSON.stringify({ sys, mode, flow })); } catch { /* storage off */ } };
+  if (ui.mode === 'list' || (!ui.mode && innerWidth <= 640)) mode = 'list';
+  if (ui.flow === false) flow = false;
+
+  const ago = (iso) => {
+    if (!iso) return '';
+    const m = Math.round((Date.now() - Date.parse(iso)) / 60000);
+    if (!isFinite(m)) return '';
+    if (m < 1) return 'just now';
+    if (m < 60) return m + ' min ago';
+    const h = Math.round(m / 60);
+    if (h < 24) return h + ' h ago';
+    return Math.round(h / 24) + ' d ago';
+  };
+  const when = (iso) => { try { return new Date(iso).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch { return iso; } };
+  const now = () => new Date().toISOString();
+  const who = (h) => (h.who === 'dev' || h.who === 'agent') ? (h.by || 'Agent') : (names[h.uid] || 'You');
+  let toastT = 0;
+  const toast = (t) => { const el = $('xa-toast'); el.textContent = t; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, 3200); };
+
+  // ------------------------------------------------------------------ attach to the board's views, or stand alone
+  const VIEW = 'architecture';
+  const shell = () => {
+    let wrap = document.querySelector('.wrap');
+    if (!wrap) {
+      preview = true;
+      wrap = document.createElement('div'); wrap.className = 'wrap';
+      wrap.style.cssText = 'max-width:1440px;margin:0 auto;padding:24px 16px 48px;display:grid;gap:14px;font-family:system-ui,sans-serif';
+      wrap.innerHTML = '<header class="head"><h1 style="margin:0;font:700 1.7rem system-ui">Architecture viewer</h1></header><p class="xa-preview">Preview with sample data. Nothing here is live, and changes are not saved. Add this module to a dev board to use it for real.</p>';
+      document.body.prepend(wrap);
+      document.body.style.margin = '0'; document.body.style.background = 'var(--x-bg)'; document.body.style.color = 'var(--x-fg)';
+    }
+    wrap.appendChild($('architecture-view'));
+    let views = $('views');
+    if (!views && !preview) {
+      views = document.createElement('nav'); views.className = 'views'; views.id = 'views'; views.setAttribute('role', 'tablist');
+      views.innerHTML = '<button class="view" type="button" role="tab" data-view="tickets" aria-selected="true">Tickets</button>';
+      wrap.querySelector('.head').after(views);
+    }
+    if (preview) { document.body.classList.add('view-architecture'); $('architecture-view').hidden = false; return; }
+    if (window.boardView && typeof window.boardView.register === 'function') {
+      window.boardView.register(VIEW, 'Architecture');
+      return;
+    }
+    // Fallback: the board has no register(); run our own tab beside its views.
+    const b = document.createElement('button');
+    b.className = 'view'; b.type = 'button'; b.setAttribute('role', 'tab'); b.id = 'v-' + VIEW; b.dataset.xview = VIEW; b.hidden = true;
+    b.setAttribute('aria-selected', 'false'); b.textContent = 'Architecture';
+    views.appendChild(b);
+    b.addEventListener('click', () => showMine(true));
+    views.addEventListener('click', (e) => { const o = e.target.closest('.view[data-view]'); if (o) showMine(false); });
+    addEventListener('hashchange', () => { if (location.hash === '#' + VIEW) showMine(true, true); });
+    new MutationObserver(() => { if (enabled && views.hidden) views.hidden = false; }).observe(views, { attributes: true, attributeFilter: ['hidden'] });
+  };
+  const usingApi = () => !preview && window.boardView && typeof window.boardView.register === 'function';
+  const showMine = (on, fromHash) => {
+    if (usingApi()) { if (on) window.boardView.set(VIEW); return; }
+    document.body.classList.toggle('view-architecture', on);
+    $('architecture-view').hidden = !on;
+    const mine = $('v-' + VIEW);
+    if (mine) mine.setAttribute('aria-selected', String(on));
+    if (on) {
+      document.querySelectorAll('#views .view[data-view]').forEach((x) => x.setAttribute('aria-selected', 'false'));
+      document.body.classList.remove('view-assets', 'view-scoring');
+      if (!fromHash) { try { history.replaceState(null, '', '#' + VIEW); } catch { /* framed */ } }
+      requestAnimationFrame(() => { renderAll(); if (!fitted[sys]) fit(); });
+    }
+  };
+  const setEnabled = (on) => {
+    enabled = on;
+    if (preview) return;
+    if (usingApi()) {
+      window.boardView.enable(VIEW, on);
+      return;
+    }
+    const mine = $('v-' + VIEW);
+    if (mine) mine.hidden = !on;
+    const views = $('views'); if (views && on) views.hidden = false;
+    if (!on && document.body.classList.contains('view-architecture')) showMine(false);
+    else if (on && location.hash === '#' + VIEW) showMine(true, true);
+  };
+  const isShown = () => document.body.classList.contains('view-architecture');
+
+  // ------------------------------------------------------------------ data helpers
+  const systems = () => (meta && Array.isArray(meta.systems) && meta.systems.length ? meta.systems : [{ id: 'main', name: 'System', prefix: 'N' }]);
+  const curSys = () => systems().find((s) => s.id === sys) || systems()[0];
+  const sysNodes = () => nodes.filter((n) => (n.system || systems()[0].id) === curSys().id);
+  const sysEdges = () => { const ids = new Set(sysNodes().map((n) => n.id)); return edges.filter((e) => ids.has(e.from) && ids.has(e.to)); };
+  const sysRuns = () => runs.filter((r) => !r.system || r.system === curSys().id).sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+  const nodeById = (id) => nodes.find((n) => n.id === id);
+  const staleH = () => (meta && +meta.stale_hours) || 24;
+  const openDirs = (n) => (n.directions || []).filter((d) => d.state === 'open' || d.state === 'ack');
+
+  // ------------------------------------------------------------------ workflow config (settings that change the running system)
+  // The workflow file in the repo is the truth at run time. Nodes carry a mirror of it in `config`; edits made here
+  // are `changes` docs that an agent applies to the file. A change is only called live once a run reports that version.
+  const OPS = { equals: 'is', not_equals: 'is not', contains: 'contains', in: 'is one of', gte: '≥', lte: '≤' };
+  const wfStamp = () => (meta && meta.config && meta.config[curSys().id]) || null;
+  const runCfg = () => { const r = sysRuns().find((x) => x.config && x.config.version); return r ? { ...r.config, at: r.at } : null; };
+  const sysChanges = () => changes.filter((c) => c.workflow === curSys().id).sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+  const pendingFor = (n) => changes.filter((c) => c.node === n.code && c.state === 'pending');
+  // Live means a run proved it and nothing has replaced it since: the newest run used this version or later, no later
+  // applied change (from the board or from chat) touched the same node and key, and the mirrored file still holds the value.
+  const sameVal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const chgView = (c) => {
+    if (c.state === 'applied' && c.version) {
+      const later = changes.filter((x) => x !== c && x.workflow === c.workflow && x.node === c.node && x.key === c.key && x.state === 'applied' && +x.version > +c.version)
+        .sort((a, b) => +b.version - +a.version)[0];
+      if (later) return { k: 'superseded', t: `Superseded by v${later.version}${later.via === 'chat' ? ' (a chat edit)' : ''}: now ${show(later.to)}.` };
+      const n = nodes.find((x) => x.code === c.node), cfg = n && n.config;
+      if (cfg && +cfg.version >= +c.version) {
+        const now = c.key === 'enabled' ? cfg.enabled : ((cfg.settings || {})[c.key] || {}).value;
+        if (now !== undefined && !sameVal(now, c.to)) return { k: 'superseded', t: `Not in force: the file at v${cfg.version} holds ${show(now)}.` };
+      }
+      const r = sysRuns().find((x) => x.config && x.config.version);
+      if (r && +r.config.version >= +c.version) return { k: 'live', t: `Live. The latest run (${when(r.at)}) used config v${r.config.version}.` };
+      return { k: 'applied', t: `In config v${c.version}. Takes effect on the next run.` };
+    }
+    if (c.state === 'rejected') return { k: 'rejected', t: 'Not applied: ' + (c.reason || 'no reason given') };
+    if (c.state === 'withdrawn') return { k: 'withdrawn', t: 'Withdrawn' };
+    return { k: 'pending', t: 'Waiting for an agent to apply it to the workflow file.' };
+  };
+  // A system's id must equal its workflow file's id ("workflow" in the file); otherwise nothing links up. Say so.
+  const cfgOrphans = () => Object.keys((meta && meta.config) || {}).filter((k) => !systems().some((s) => s.id === k));
+  const show = (v) => { const t = typeof v === 'string' ? v : JSON.stringify(v); return t.length > 140 ? t.slice(0, 137) + '…' : t; };
+  // Same checks as the runtime (wfctl.py check_value); the runtime checks again, so this only saves a round trip.
+  const checkVal = (sp, v) => {
+    const t = sp.type;
+    if (t === 'bool') return typeof v === 'boolean' ? null : 'must be on or off';
+    if (t === 'number') {
+      if (typeof v !== 'number' || !isFinite(v)) return 'must be a number';
+      if (sp.integer && !Number.isInteger(v)) return 'must be a whole number';
+      if (sp.min !== undefined && v < sp.min) return 'must be at least ' + sp.min;
+      if (sp.max !== undefined && v > sp.max) return 'must be at most ' + sp.max;
+      return null;
+    }
+    if (t === 'choice') return (sp.options || []).includes(v) ? null : 'must be one of ' + (sp.options || []).join(', ');
+    if (t === 'text') return typeof v === 'string' && v.length <= (sp.max || 4000) ? null : 'is too long';
+    if (t === 'routes') {
+      if (!v || !Array.isArray(v.rules)) return 'needs rules';
+      for (const [i, r] of v.rules.entries()) {
+        for (const c of [].concat(r.if)) {
+          if (!c || !OPS[c.op]) return `rule ${i + 1}: pick a test`;
+          if (sp.fields && !sp.fields.includes(c.field)) return `rule ${i + 1}: pick a field`;
+          if ((c.op === 'gte' || c.op === 'lte') && typeof c.value !== 'number') return `rule ${i + 1}: ${OPS[c.op]} needs a number`;
+          if (c.op === 'in' && !Array.isArray(c.value)) return `rule ${i + 1}: list the values, separated by commas`;
+        }
+        if (!(sp.targets || []).includes(r.to)) return `rule ${i + 1}: pick where it goes`;
+      }
+      return (sp.targets || []).includes(v.default) ? null : 'pick where everything else goes';
+    }
+    return 'unknown setting type';
+  };
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const ruleText = (r) => [].concat(r.if).map((c) => `${c.field} ${OPS[c.op] || c.op} ${Array.isArray(c.value) ? c.value.join(', ') : c.value}`).join(' and ') + ' → ' + r.to;
+  // A readable one-line summary of what a change does, so a route edit doesn't read as a wall of JSON.
+  const chgText = (c) => {
+    if (c.key === 'enabled') return `${c.node}: switch ${c.to ? 'on' : 'off'}`;
+    const f = c.from, t = c.to;
+    if (f && t && Array.isArray(f.rules) && Array.isArray(t.rules)) {
+      const fs = f.rules.map((r) => JSON.stringify(r)), ts = t.rules.map((r) => JSON.stringify(r));
+      const add = t.rules.filter((r, i) => !fs.includes(ts[i])), del = f.rules.filter((r, i) => !ts.includes(fs[i]));
+      const parts = [...add.map((r) => 'add ' + ruleText(r)), ...del.map((r) => 'remove ' + ruleText(r))];
+      if (!parts.length && !same(fs, ts)) parts.push('reorder rules');
+      if (f.default !== t.default) parts.push(`everything else → ${t.default}`);
+      return `${c.node} · ${c.key}: ${parts.join('; ') || 'no change'}`;
+    }
+    return `${c.node} · ${c.key}: ${show(c.from)} → ${show(c.to)}`;
+  };
+  const routeRow = (sp, r, i) => {
+    const cs = [].concat(r.if);
+    if (cs.length !== 1) return `<div class="r" data-rule="${i}" data-fixed='${esc(JSON.stringify(r))}'><span class="fixed">${esc(cs.map((c) => `${c.field} ${OPS[c.op] || c.op} ${show(c.value)}`).join(' and '))} → ${esc(r.to)} (several tests: change it from chat)</span><button class="xa-btn ghost" type="button" data-rdel="${i}">✕</button></div>`;
+    const c = cs[0] || {};
+    const val = Array.isArray(c.value) ? c.value.join(', ') : (c.value ?? '');
+    return `<div class="r" data-rule="${i}">
+      <select aria-label="Field" data-k="field">${(sp.fields || [c.field]).map((f) => `<option ${f === c.field ? 'selected' : ''}>${esc(f)}</option>`).join('')}</select>
+      <select aria-label="Test" data-k="op">${Object.entries(OPS).map(([o, l]) => `<option value="${o}" ${o === c.op ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
+      <input class="t" aria-label="Value" data-k="value" value="${esc(val)}">
+      <select aria-label="Send to" data-k="to">${(sp.targets || []).map((x) => `<option ${x === r.to ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
+      <button class="xa-btn ghost" type="button" data-rdel="${i}" aria-label="Remove rule ${i + 1}">✕</button></div>`;
+  };
+  const readRoutes = (box, sp) => {
+    const rules = [...box.querySelectorAll('.r')].map((row) => {
+      if (row.dataset.fixed) return JSON.parse(row.dataset.fixed);
+      const g = (k) => row.querySelector(`[data-k="${k}"]`).value;
+      const op = g('op'); let value = g('value').trim();
+      if (op === 'gte' || op === 'lte') value = value === '' ? NaN : Number(value);
+      else if (op === 'in') value = value.split(',').map((x) => x.trim()).filter(Boolean);
+      return { if: { field: g('field'), op, value }, to: g('to') };
+    });
+    return { rules, default: box.querySelector('[data-k="default"]').value };
+  };
+  const settingInput = (key, sp, pend) => {
+    const id = 'xa-cfg-' + key, v = sp.value, lab = esc(sp.label || key);
+    const p = pend.find((c) => c.key === key);
+    const cur = `<span class="cur">${esc(key)}${p ? ' · pending → ' + esc(show(p.to)) : ''}${sp.locked ? ' · locked: change it in code review' : ''}</span>`;
+    const dis = sp.locked || !canWrite ? 'disabled' : '';
+    if (sp.type === 'bool') return `<div class="row"><label class="sw"><input type="checkbox" id="${id}" ${v ? 'checked' : ''} ${dis}> ${lab}</label>${cur}</div>`;
+    if (sp.type === 'number') return `<div class="row"><label class="f" for="${id}">${lab}</label><input class="t" type="number" id="${id}" value="${esc(v)}" ${sp.min !== undefined ? `min="${sp.min}"` : ''} ${sp.max !== undefined ? `max="${sp.max}"` : ''} step="${sp.integer ? 1 : 'any'}" ${dis}>${cur}</div>`;
+    if (sp.type === 'choice') return `<div class="row"><label class="f" for="${id}">${lab}</label><select id="${id}" ${dis}>${(sp.options || []).map((o) => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>${cur}</div>`;
+    if (sp.type === 'text') return `<div class="row"><label class="f" for="${id}">${lab}</label><textarea id="${id}" maxlength="${sp.max || 4000}" ${dis}>${esc(v)}</textarea>${cur}</div>`;
+    if (sp.type === 'routes') return `<div class="row"><span class="f">${lab}</span><div class="xa-rt" id="${id}">${(v.rules || []).map((r, i) => routeRow(sp, r, i)).join('')}
+      <div class="xa-row2"><span class="xa-note">Everything else goes to</span><select data-k="default" aria-label="Everything else goes to" ${dis}>${(sp.targets || []).map((x) => `<option ${x === v.default ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>${dis ? '' : '<button class="xa-btn ghost" type="button" data-radd="1">Add rule</button>'}</div></div>${cur}</div>`;
+    return '';
+  };
+  const readSetting = (key, sp) => {
+    const el = $('xa-cfg-' + key); if (!el) return sp.value;
+    if (sp.type === 'bool') return el.checked;
+    if (sp.type === 'number') return el.value === '' ? NaN : Number(el.value);
+    if (sp.type === 'routes') return readRoutes(el, sp);
+    return el.value;
+  };
+  const configSec = (n) => {
+    const cf = n.config; if (!cf) return '';
+    const st = wfStamp(), rc = runCfg(), pend = pendingFor(n);
+    const hist = changes.filter((c) => c.node === n.code).sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 8);
+    const sets = Object.entries(cf.settings || {});
+    return `<div class="xa-sec"><div class="xa-sec-t"><span>Settings</span><span>${st ? 'File v' + esc(st.version) : 'Config v' + esc(cf.version || '?')}${rc ? ' · last run used v' + esc(rc.version) : ''}</span></div>
+      <form class="xa-cfg" id="xa-cform">
+        <div class="row"><label class="sw"><input type="checkbox" id="xa-cfg-enabled" ${cf.enabled !== false ? 'checked' : ''} ${cf.required || !canWrite ? 'disabled' : ''}> Node is switched on</label>
+          <span class="cur">${cf.required ? 'Required: this step can never be switched off.' : 'Off means the code skips this step on the next run.'}${pend.find((c) => c.key === 'enabled') ? ' · pending → ' + (pend.find((c) => c.key === 'enabled').to ? 'on' : 'off') : ''}</span></div>
+        ${sets.map(([k, sp]) => settingInput(k, sp, pend)).join('')}
+        ${canWrite ? `<div class="xa-row2"><button class="xa-btn" type="submit">Save as pending change</button><span id="xa-cmsg" aria-live="polite"></span></div>` : ''}
+        <p class="xa-note">Nothing changes in the running system until an agent applies the change to the workflow file${(meta && meta.live && meta.live.session_id) ? ' (use Changes → Send to agent to ask now)' : ' at its next board check'}. The tag turns to Live only when a run reports the new config version.</p>
+      </form>
+      ${hist.length ? `<ul class="xa-chg">${hist.map((c) => { const v = chgView(c); return `<li><span class="tag ${v.k}">${esc(v.k)}</span><span class="what">${esc(chgText(c))}</span><span class="xa-note">${esc(when(c.at))} · ${esc(c.by_name || names[c.uid] || c.by || 'You')} · ${esc(v.t)}</span>${c.state === 'pending' && canWrite && (!c.uid || c.uid === myId) ? `<button class="xa-btn ghost" style="justify-self:start;padding:1px 8px;font-size:.74rem" type="button" data-cwd="${esc(c.id)}">Withdraw</button>` : ''}</li>`; }).join('')}</ul>` : ''}
+    </div>`;
+  };
+  const wireConfig = (n, sh) => {
+    const f = $('xa-cform'); if (!f || !n.config) return;
+    const cf = n.config;
+    f.querySelectorAll('[data-radd]').forEach((b) => b.addEventListener('click', () => {
+      const box = b.closest('.xa-rt'), key = box.id.slice(7), sp = cf.settings[key];
+      const tmp = document.createElement('div'); tmp.innerHTML = routeRow(sp, { if: { field: (sp.fields || [''])[0], op: 'equals', value: '' }, to: (sp.targets || [''])[0] }, box.querySelectorAll('.r').length);
+      box.insertBefore(tmp.firstElementChild, b.closest('.xa-row2')); sh.dataset.dirty = '1';
+    }));
+    f.addEventListener('click', (e) => { const d = e.target.closest('[data-rdel]'); if (d) { d.closest('.r').remove(); sh.dataset.dirty = '1'; } });
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const edits = [];
+      const en = $('xa-cfg-enabled').checked;
+      if (!cf.required && en !== (cf.enabled !== false)) edits.push({ key: 'enabled', from: cf.enabled !== false, to: en });
+      for (const [k, sp] of Object.entries(cf.settings || {})) {
+        if (sp.locked) continue;
+        const v = readSetting(k, sp);
+        if (same(v, sp.value)) continue;
+        const why = checkVal(sp, v);
+        if (why) { msg('xa-cmsg', 'xa-err', `${sp.label || k} ${why}.`); return; }
+        edits.push({ key: k, from: sp.value, to: v });
+      }
+      if (!edits.length) { msg('xa-cmsg', 'xa-note', 'Nothing changed.'); return; }
+      for (const ed of edits) {
+        const mine = changes.find((c) => c.node === n.code && c.key === ed.key && c.state === 'pending' && (c.uid || null) === (myId || null));
+        const id = mine ? mine.id : 'chg-' + Date.now().toString(36) + '-' + ed.key.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 30);
+        const doc = { workflow: curSys().id, node: n.code, key: ed.key, from: ed.from, to: ed.to, at: now(), uid: myId || null, by: 'board', state: 'pending', base_version: cf.version || null };
+        if (!(await write('changes', id, doc, 'set'))) return;
+      }
+      await write('nodes', n.id, { history: [...(n.history || []), histEntry('Settings change requested: ' + edits.map((x) => x.key).join(', '))], updated: now() });
+      delete sh.dataset.dirty;
+      msg('xa-cmsg', 'xa-ok', edits.length + (edits.length > 1 ? ' changes' : ' change') + ' saved as pending.');
+    });
+    sh.querySelectorAll('[data-cwd]').forEach((b) => b.addEventListener('click', async () => {
+      const c = changes.find((x) => x.id === b.dataset.cwd); if (!c) return;
+      await write('changes', c.id, { state: 'withdrawn', reason: 'Withdrawn by you.', done_at: now() });
+    }));
+  };
+  const pendingJson = () => JSON.stringify(sysChanges().filter((c) => c.state === 'pending').reverse().map((c) => ({ id: c.id, node: c.node, key: c.key, from: c.from, to: c.to, by: 'board:' + (names[c.uid] || c.uid || 'viewer') })), null, 1);
+  const changesSheet = () => {
+    openKind = 'changes'; openId = curSys().id; selNode = null; selEdge = null;
+    const cs = sysChanges(), pend = cs.filter((c) => c.state === 'pending'), st = wfStamp(), rc = runCfg();
+    const lv = (meta && meta.live) || {};
+    $('xa-sheet').innerHTML = `
+      <div class="top"><span class="xa-sec-t">Settings changes · ${esc(curSys().name)}</span><button class="xa-btn ghost" type="button" id="xa-close">Close</button></div>
+      <h2 id="xa-title">${pend.length} pending</h2>
+      ${cfgOrphans().length ? `<p class="xa-note" style="color:var(--call)">Workflow file ${esc(cfgOrphans().join(', '))} matches no system on this board. A system's id must equal its workflow id, or its changes never link up.</p>` : ''}
+      <p class="xa-note">Workflow file: ${st ? `v${esc(st.version)}${st.file ? ' · <code>' + esc(st.file) + '</code>' : ''} · mirrored ${esc(ago(st.synced_at))}` : 'not mirrored to the board yet'}. ${rc ? `Last run used v${esc(rc.version)} (${esc(ago(rc.at))}).` : 'No run has reported a config version yet.'}${st && rc && +rc.version < +st.version ? ' The next run picks up the newer file.' : ''}</p>
+      <div class="xa-row2">${pend.length ? '<button class="xa-btn" type="button" id="xa-cjson">Copy pending as JSON</button>' : ''}${pend.length && lv.session_id && !preview ? '<button class="xa-btn ghost" type="button" id="xa-capply">Send to agent to apply now</button>' : ''}<span id="xa-cpmsg" aria-live="polite"></span></div>
+      ${pend.length ? '<p class="xa-note">The JSON is what <code>wfctl.py apply</code> takes, so anyone can apply it by hand. Each change carries the value you saw; if the file has moved on since, that change is refused as a conflict instead of overwriting.</p>' : ''}
+      ${cs.length ? `<ul class="xa-chg">${cs.slice(0, 40).map((c) => { const v = chgView(c); return `<li><span class="tag ${v.k}">${esc(v.k)}</span><span class="what">${esc(chgText(c))}</span><span class="xa-note">${esc(when(c.at))} · ${esc(c.by_name || names[c.uid] || c.by || '')} · ${esc(v.t)}</span></li>`; }).join('')}</ul>` : '<p class="xa-note">No settings changes yet. Open a node and change its settings.</p>'}`;
+    showSheet(); reflash();
+    $('xa-close').addEventListener('click', closeSheet);
+    const cj = $('xa-cjson');
+    if (cj) cj.addEventListener('click', async () => { try { await navigator.clipboard.writeText(pendingJson()); msg('xa-cpmsg', 'xa-ok', 'Copied.'); } catch { msg('xa-cpmsg', 'xa-err', 'Copy is blocked here.'); } });
+    const ca = $('xa-capply');
+    if (ca) ca.addEventListener('click', async () => {
+      const l = await checkLive();
+      if (!l.send) { msg('xa-cpmsg', 'xa-err', 'Not sent: ' + (l.why || 'sending is not available') + ' The changes stay pending for the next board check.'); return; }
+      const board = meta && meta.board_url ? ' Board: ' + meta.board_url : '';
+      try {
+        await l.mcp.callTool(LIVE_SERVER, 'send_message', { session_id: lv.session_id, message: `Apply the pending settings changes for workflow "${curSys().id}" from the architecture board: run wfctl.py apply on the workflow file, turn its output into board writes with wfctl.py changes-writes and send them (marks each change applied or rejected with the reason), mirror the file back to the board with wfctl.py board, then run the workflow so the change is proven live.\nChanges:\n${pendingJson()}${board}` });
+        msg('xa-cpmsg', 'xa-ok', 'Sent to the agent. Tags change as it applies them.');
+      } catch (e) { msg('xa-cpmsg', 'xa-err', 'Not sent: ' + ((e && e.message) || 'the send failed') + '. The changes stay pending.'); }
+    });
+  };
+  $('xa-chgbtn').addEventListener('click', () => changesSheet());
+
+  // The status shown on a node: the chosen run's entry, or the node's own last report.
+  const statusOf = (n) => {
+    if (runSel !== 'latest') {
+      const r = runs.find((x) => x.id === runSel);
+      const e = r && r.nodes && (r.nodes[n.code] || r.nodes[n.id]);
+      return e ? { ...e, at: e.at || r.at, by: e.by || r.by, run: r.id } : null;
+    }
+    return n.status && n.status.state ? n.status : null;
+  };
+  const edgeCount = (e) => {
+    if (runSel !== 'latest') { const r = runs.find((x) => x.id === runSel); return r && r.edges ? r.edges[e.id] : undefined; }
+    return e.last && e.last.count;
+  };
+
+  const write = async (col, id, patch, kind = 'update') => {
+    if (preview) {
+      const list = col === 'nodes' ? nodes : col === 'edges' ? edges : col === 'changes' ? changes : null;
+      if (list) {
+        const i = list.findIndex((x) => x.id === id);
+        if (kind === 'delete') { if (i >= 0) list.splice(i, 1); }
+        else if (i >= 0 && kind === 'update') list[i] = { ...list[i], ...patch };
+        else if (i >= 0 && kind === 'set') list[i] = { id, ...patch };
+        else list.push({ id, ...patch });
+      }
+      renderAll(); return true;
+    }
+    if (!db) return false;
+    try {
+      const ref = db.collection(col).doc(id);
+      if (kind === 'delete') await ref.delete(); else if (kind === 'set') await ref.set(patch); else await ref.update(patch);
+      return true;
+    } catch (e) {
+      if (e && (e.code === 'invalid_argument' || e.code === 'permission_denied' || e.code === 'not_granted')) { canWrite = false; toast('You can read this map but not change it.'); }
+      else toast('Not saved. Try again in a moment.');
+      return false;
+    }
+  };
+  const histEntry = (text) => ({ at: now(), who: 'you', uid: myId || null, text });
+
+  // ------------------------------------------------------------------ layout
+  // Layered layout: each node's column is its longest path from a source, ignoring feedback edges.
+  const layout = (ns, es) => {
+    const ids = ns.map((n) => n.id), rank = Object.fromEntries(ids.map((i) => [i, 0]));
+    const fwd = es.filter((e) => e.kind !== 'feedback');
+    for (let pass = 0; pass < ids.length; pass++) {
+      let moved = false;
+      for (const e of fwd) if (rank[e.to] !== undefined && rank[e.from] !== undefined && rank[e.to] < rank[e.from] + 1 && rank[e.from] + 1 < ids.length) { rank[e.to] = rank[e.from] + 1; moved = true; }
+      if (!moved) break;
+    }
+    const cols = {};
+    for (const n of [...ns].sort((a, b) => (a.order ?? 999) - (b.order ?? 999) || String(a.code).localeCompare(String(b.code), undefined, { numeric: true }))) (cols[rank[n.id]] ||= []).push(n);
+    const pos = {};
+    for (const [c, list] of Object.entries(cols)) list.forEach((n, i) => { pos[n.id] = { x: 40 + c * 330, y: 40 + i * 170 + (c % 2) * 30 }; });
+    return pos;
+  };
+  const placed = () => {
+    const ns = sysNodes(), es = sysEdges();
+    const auto = ns.some((n) => typeof n.x !== 'number') ? layout(ns, es) : {};
+    return ns.map((n) => ({ ...n, x: typeof n.x === 'number' ? n.x : auto[n.id].x, y: typeof n.y === 'number' ? n.y : auto[n.id].y }));
+  };
+
+  // ------------------------------------------------------------------ render
+  const applyView = () => { $('xa-world').style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.k})`; };
+  let pos = {};
+
+  const nodeHtml = (n) => {
+    const s = statusOf(n), od = openDirs(n).length;
+    const old = s && s.at && (Date.now() - Date.parse(s.at)) > staleH() * 36e5;
+    const off = n.config && n.config.enabled === false, pc = pendingFor(n).length;
+    return `<div class="xn k-${esc(n.kind || 'code')}${selNode === n.id ? ' sel' : ''}${off ? ' off' : ''}" data-node="${esc(n.id)}" id="xn-${esc(n.id)}" role="button" tabindex="0" aria-label="${esc(n.code + ' ' + (n.title || ''))}" style="left:${n.x}px;top:${n.y}px;width:${NW()}px">
+      <span class="xn-port in"></span>
+      <div class="top"><span class="id">${esc(n.code)}</span><span class="kd">${esc(KINDS[n.kind] || n.kind || 'Step')}</span></div>
+      <div class="tt">${esc(n.title)}</div>
+      ${n.does ? `<div class="ds">${esc(n.does)}</div>` : ''}
+      <div class="st"><span class="xa-dot ${esc(s ? s.state : '')}"></span>${s ? `${esc(STATES[s.state] || s.state)}${s.out !== undefined ? ' · ' + esc(s.out) + ' out' : ''}<span class="${old ? 'old' : ''}">· ${esc(ago(s.at))}</span>` : 'No report yet'}${od ? `<span class="dir">${od} open</span>` : ''}${off ? '<span class="cfg offt">Off</span>' : ''}${pc ? `<span class="cfg">${pc} pending</span>` : ''}</div>
+      ${canWrite ? '<span class="xn-port out" data-port="1" title="Drag to connect"></span>' : ''}
+    </div>`;
+  };
+
+  const bez = (a, b) => {
+    const dx = Math.max(60, Math.abs(b.x - a.x) / 2);
+    return [a, { x: a.x + dx, y: a.y }, { x: b.x - dx, y: b.y }, b];
+  };
+  const at = (p, t) => {
+    const u = 1 - t;
+    return {
+      x: u * u * u * p[0].x + 3 * u * u * t * p[1].x + 3 * u * t * t * p[2].x + t * t * t * p[3].x,
+      y: u * u * u * p[0].y + 3 * u * u * t * p[1].y + 3 * u * t * t * p[2].y + t * t * t * p[3].y,
+      dx: 3 * u * u * (p[1].x - p[0].x) + 6 * u * t * (p[2].x - p[1].x) + 3 * t * t * (p[3].x - p[2].x),
+      dy: 3 * u * u * (p[1].y - p[0].y) + 6 * u * t * (p[2].y - p[1].y) + 3 * t * t * (p[3].y - p[2].y),
+    };
+  };
+  const head = (q, size) => {
+    const a = Math.atan2(q.dy, q.dx), c = Math.cos(a), s = Math.sin(a);
+    const pt = (x, y) => `${(q.x + x * c - y * s).toFixed(1)},${(q.y + x * s + y * c).toFixed(1)}`;
+    return `${pt(0, 0)} ${pt(-size, -size * .6)} ${pt(-size, size * .6)}`;
+  };
+  const anchor = (id, side) => {
+    const p = pos[id], el = $('xn-' + id);
+    if (!p || !el) return null;
+    return { x: p.x + (side === 'out' ? el.offsetWidth : 0), y: p.y + el.offsetHeight / 2 };
+  };
+  const pathD = (p) => `M${p[0].x},${p[0].y} C${p[1].x},${p[1].y} ${p[2].x},${p[2].y} ${p[3].x},${p[3].y}`;
+
+  // Flow: one small dot travels each link from sender to receiver at an unhurried, even pace, fading in and out at
+  // the ends. Each link starts at a different point in its cycle so the map never pulses in step. A link whose
+  // sender last failed shows no dot; feedback links carry a hollow dot.
+  const hash = (str) => { let h = 7; for (const c of String(str)) h = (h * 31 + c.charCodeAt(0)) % 9973; return h; };
+  const packet = (e, a, b) => {
+    const len = Math.hypot(b.x - a.x, b.y - a.y) + (b.x < a.x + 30 ? 160 : 0);
+    const dur = Math.max(2.6, Math.min(6, len / 70)) * (e.kind === 'feedback' ? 1.4 : 1);
+    const rest = 1.2, cyc = dur + rest, off = (hash(e.id) % 100) / 100 * cyc;
+    const k = (dur / cyc).toFixed(3);
+    return `<circle class="pk" r="4" opacity="0"><animateMotion dur="${cyc.toFixed(2)}s" begin="-${off.toFixed(2)}s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;${k};1" calcMode="linear"><mpath href="#xa-p-${esc(e.id)}"/></animateMotion><animate attributeName="opacity" dur="${cyc.toFixed(2)}s" begin="-${off.toFixed(2)}s" repeatCount="indefinite" values="0;.85;.85;0;0" keyTimes="0;${(k * .12).toFixed(3)};${(k * .88).toFixed(3)};${k};1"/></circle>`;
+  };
+  const renderEdges = () => {
+    const out = [];
+    for (const e of sysEdges()) {
+      const a = anchor(e.from, 'out'), b = anchor(e.to, 'in');
+      if (!a || !b) continue;
+      const end = { x: b.x - 2, y: b.y };
+      let d, mid, tip;
+      if (end.x < a.x + 30) {
+        // A link that runs back up the line goes under both cards, so it never cuts across the forward flow.
+        const ea = $('xn-' + e.from), eb = $('xn-' + e.to);
+        const low = Math.max(pos[e.from].y + ea.offsetHeight, pos[e.to].y + eb.offsetHeight) + 46;
+        d = `M${a.x},${a.y} C${a.x + 70},${a.y} ${a.x + 70},${low} ${a.x},${low} L${end.x},${low} C${end.x - 70},${low} ${end.x - 70},${end.y} ${end.x},${end.y}`;
+        mid = { x: (a.x + end.x) / 2, y: low, dx: -1, dy: 0 };
+        tip = { x: end.x, y: end.y, dx: 1, dy: 0 };
+      } else {
+        const p = bez(a, end); d = pathD(p); mid = at(p, .5); tip = at(p, 1);
+      }
+      const fs = statusOf(nodeById(e.from) || {}), st = fs && fs.state === 'fail' ? 's-fail' : '';
+      const cnt = edgeCount(e);
+      const label = [e.label, cnt !== undefined && cnt !== null ? '×' + cnt : ''].filter(Boolean).join('  ');
+      out.push(`<g class="${esc(e.kind || 'data')} ${st}${selEdge === e.id ? ' sel' : ''}">
+        <path class="ln" id="xa-p-${esc(e.id)}" d="${d}"/>${flow ? packet(e, a, end) : ''}
+        <polygon class="hd" points="${head(mid, 8)}"/><polygon class="hd" points="${head(tip, 10)}"/>
+        ${label ? `<text x="${mid.x.toFixed(1)}" y="${(mid.y - 10).toFixed(1)}" text-anchor="middle">${esc(label)}</text>` : ''}
+        <path class="hit" d="${d}" data-edge="${esc(e.id)}"/></g>`);
+    }
+    $('xa-svg').innerHTML = out.join('');
+  };
+
+  const renderSum = () => {
+    const ns = sysNodes(), sts = ns.map(statusOf);
+    const bad = sts.filter((s) => s && (s.state === 'fail' || s.state === 'blocked')).length;
+    const warn = sts.filter((s) => s && s.state === 'warn').length;
+    const none = sts.filter((s) => !s).length;
+    const od = ns.reduce((a, n) => a + openDirs(n).length, 0);
+    const r = sysRuns()[0];
+    $('xa-sum').innerHTML = `<span><b>${ns.length}</b>nodes</span><span><b>${sysEdges().length}</b>links</span>`
+      + `<span class="bad"><b>${bad}</b>failed or blocked</span><span><b>${warn}</b>warnings</span><span><b>${none}</b>no report</span>`
+      + `<span class="open"><b>${od}</b>open directions</span>`
+      + (wfStamp() || runCfg() ? `<span><b>v${esc((wfStamp() || runCfg()).version)}</b>config${runCfg() && wfStamp() && +runCfg().version < +wfStamp().version ? ' · next run picks it up' : ''}</span>` : '')
+      + (r ? `<span>Last run <b style="font-size:.9rem">${esc(ago(r.at))}</b>${r.ok === false ? ' · failed' : ''}</span>` : '<span>No runs reported yet</span>');
+  };
+
+  const renderSystems = () => {
+    const ss = systems();
+    if (!ss.some((s) => s.id === sys)) sys = (ui.sys && ss.some((s) => s.id === ui.sys)) ? ui.sys : ss[0].id;
+    $('xa-systems').innerHTML = ss.length > 1 ? ss.map((s) => `<button class="xa-chip" type="button" data-sys="${esc(s.id)}" aria-pressed="${s.id === sys}">${esc(s.name)}</button>`).join('') : `<b style="font:700 1rem var(--x-display)">${esc(ss[0].name)}</b>`;
+    const rs = sysRuns();
+    if (runSel !== 'latest' && !rs.some((r) => r.id === runSel)) runSel = 'latest';
+    $('xa-run').innerHTML = `<option value="latest">Status: latest reports</option>` + rs.slice(0, 20).map((r) => `<option value="${esc(r.id)}" ${r.id === runSel ? 'selected' : ''}>Run ${esc(when(r.at))}${r.label ? ' · ' + esc(r.label) : ''}</option>`).join('');
+    $('xa-run').hidden = !rs.length;
+    const lv = meta && meta.live || {};
+    $('xa-runnow').hidden = preview || !lv.trigger_id || (live && !live.fire);
+    $('xa-runnow').textContent = lv.trigger_label ? 'Run now: ' + lv.trigger_label : 'Run now';
+    $('xa-add').hidden = !canWrite;
+    const pc = sysChanges().filter((c) => c.state === 'pending').length;
+    $('xa-chgbtn').hidden = !(sysNodes().some((n) => n.config) || sysChanges().length);
+    $('xa-chgbtn').textContent = pc ? `Changes · ${pc} pending` : 'Changes';
+    $('xa-legend').innerHTML = Object.entries(KINDS).map(([k, l]) => `<span class="k-${k}">${esc(l)}</span>`).join('');
+  };
+
+  const topo = () => {
+    const p = layout(sysNodes(), sysEdges());
+    return [...sysNodes()].sort((a, b) => p[a.id].x - p[b.id].x || p[a.id].y - p[b.id].y);
+  };
+  const renderList = () => {
+    $('xa-list').innerHTML = topo().map((n) => {
+      const s = statusOf(n), nx = sysEdges().filter((e) => e.from === n.id).map((e) => (nodeById(e.to) || {}).code + (e.label ? ' (' + e.label + ')' : ''));
+      return `<button class="xa-row k-${esc(n.kind || 'code')}" type="button" data-node="${esc(n.id)}"><span class="id">${esc(n.code)}</span><span class="tt">${esc(n.title)}</span>
+        <span class="st"><span class="xa-dot ${esc(s ? s.state : '')}"></span>${s ? esc(STATES[s.state] || s.state) + ' · ' + esc(ago(s.at)) : 'No report'}${openDirs(n).length ? ' · ' + openDirs(n).length + ' open' : ''}${n.config && n.config.enabled === false ? ' · switched off' : ''}${pendingFor(n).length ? ' · ' + pendingFor(n).length + ' pending change' : ''}</span>
+        ${nx.length ? `<span class="nx">Sends to ${esc(nx.join(', '))}</span>` : ''}</button>`;
+    }).join('') || '<p class="xa-note">No nodes in this system yet.</p>';
+  };
+
+  const renderAll = () => {
+    if (!enabled && !preview) return;
+    renderSystems(); renderSum();
+    $('xa-mode-canvas').setAttribute('aria-pressed', String(mode === 'canvas'));
+    $('xa-mode-list').setAttribute('aria-pressed', String(mode === 'list'));
+    $('xa-vp').hidden = mode !== 'canvas'; $('xa-list').hidden = mode !== 'list';
+    $('xa-flowbtn').setAttribute('aria-pressed', String(flow));
+    $('xa-vp').classList.toggle('xa-noflow', !flow);
+    $('xa-tidy').hidden = !canWrite;
+    if (mode === 'list') { renderList(); return; }
+    const ps = placed();
+    pos = Object.fromEntries(ps.map((n) => [n.id, { x: n.x, y: n.y }]));
+    if (drag && drag.kind === 'node') pos[drag.id] = { x: drag.nx, y: drag.ny };
+    $('xa-nodes').innerHTML = ps.map((n) => nodeHtml(drag && drag.kind === 'node' && drag.id === n.id ? { ...n, x: drag.nx, y: drag.ny } : n)).join('');
+    if (drag && drag.kind === 'node' && drag.live) { const el = $('xn-' + drag.id); if (el) el.classList.add('lifted'); }
+    $('xa-empty').hidden = ps.length > 0;
+    $('xa-empty').textContent = canWrite ? 'No nodes yet. Use "Add node" to place the first step of this system.' : 'No nodes yet.';
+    applyView();
+    renderEdges();
+    if (openKind && openId && !$('xa-sheet').dataset.dirty) { if (openKind === 'node') { const n = nodeById(openId); if (n) nodeSheet(n); } else if (openKind === 'changes') { changesSheet(); } else { const e = edges.find((x) => x.id === openId); if (e) edgeSheet(e); } }
+  };
+
+  const fit = () => {
+    const ps = placed(), vp = $('xa-vp');
+    if (!ps.length || !vp.clientWidth) return;
+    const minX = Math.min(...ps.map((n) => n.x)), minY = Math.min(...ps.map((n) => n.y));
+    const back = sysEdges().some((e) => pos[e.to] && pos[e.from] && pos[e.to].x < pos[e.from].x + NW());
+    const maxX = Math.max(...ps.map((n) => n.x + NW())) + (back ? 80 : 0), maxY = Math.max(...ps.map((n) => n.y + 130)) + (back ? 60 : 0);
+    const k = Math.max(.3, Math.min(1.2, (vp.clientWidth - 60) / (maxX - minX), (vp.clientHeight - 90) / (maxY - minY)));
+    view = { k, x: (vp.clientWidth - (maxX - minX) * k) / 2 - minX * k, y: Math.max(20, (vp.clientHeight - 50 - (maxY - minY) * k) / 2) - minY * k };
+    fitted[sys] = true; applyView();
+  };
+  const zoomAt = (f, cx, cy) => {
+    const k = Math.max(.25, Math.min(2.5, view.k * f));
+    view.x = cx - (cx - view.x) * (k / view.k); view.y = cy - (cy - view.y) * (k / view.k); view.k = k; applyView();
+  };
+  const toWorld = (cx, cy) => { const r = $('xa-vp').getBoundingClientRect(); return { x: (cx - r.left - view.x) / view.k, y: (cy - r.top - view.y) / view.k }; };
+
+  // ------------------------------------------------------------------ canvas gestures
+  // Mouse: drag a card after 4px; touch: hold a card 250ms to lift it, otherwise the finger pans.
+  // Drag from a card's right-edge dot to another card to link them. Background drags pan; wheel or pinch zooms.
+  let drag = null; const pts = new Map(); let pinch = null, hintT = 0;
+  const hint = (t) => { const h = $('xa-hint'); h.textContent = t; h.hidden = !t; clearTimeout(hintT); if (t) hintT = setTimeout(() => { h.hidden = true; }, 2600); };
+  const vp = $('xa-vp');
+  vp.addEventListener('wheel', (e) => { e.preventDefault(); const r = vp.getBoundingClientRect(); zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0015)), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+  vp.addEventListener('pointerdown', (e) => {
+    if (e.button > 0) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 2) {
+      const [a, b] = [...pts.values()];
+      if (drag && drag.timer) clearTimeout(drag.timer);
+      drag = null; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) }; return;
+    }
+    const port = e.target.closest('[data-port]'), card = e.target.closest('.xn'), hit = e.target.closest('[data-edge]');
+    const touch = e.pointerType === 'touch';
+    if (port && card && canWrite) {
+      const a = anchor(card.dataset.node, 'out');
+      drag = { kind: 'link', from: card.dataset.node, a, sx: e.clientX, sy: e.clientY, live: true };
+      vp.setPointerCapture(e.pointerId); e.preventDefault(); return;
+    }
+    if (card) {
+      const p = pos[card.dataset.node];
+      drag = { kind: 'node', id: card.dataset.node, sx: e.clientX, sy: e.clientY, ox: p.x, oy: p.y, nx: p.x, ny: p.y, touch, live: false, pan: false, vx: view.x, vy: view.y };
+      if (touch && canWrite) drag.timer = setTimeout(() => { if (drag && !drag.pan) { drag.live = true; const el = $('xn-' + drag.id); if (el) el.classList.add('lifted'); if (navigator.vibrate) { try { navigator.vibrate(12); } catch { /* none */ } } } }, 250);
+      vp.setPointerCapture(e.pointerId); return;
+    }
+    drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y, moved: false, edge: hit ? hit.dataset.edge : null };
+    vp.setPointerCapture(e.pointerId);
+  });
+  vp.addEventListener('pointermove', (e) => {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && pts.size === 2) {
+      const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y), r = vp.getBoundingClientRect();
+      zoomAt(d / pinch.d, (a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top); pinch.d = d; return;
+    }
+    if (!drag) return;
+    const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+    if (drag.kind === 'pan' || (drag.kind === 'node' && drag.touch && !drag.live)) {
+      if (Math.hypot(dx, dy) > 4) { drag.moved = true; drag.pan = true; if (drag.timer) clearTimeout(drag.timer); vp.classList.add('panning'); }
+      if (drag.pan || drag.kind === 'pan') { view.x = drag.vx + dx; view.y = drag.vy + dy; applyView(); }
+      return;
+    }
+    if (drag.kind === 'node') {
+      if (!canWrite) { if (Math.hypot(dx, dy) > 4) { drag = { kind: 'pan', sx: drag.sx, sy: drag.sy, vx: view.x, vy: view.y, moved: true, pan: true }; } return; }
+      if (!drag.live && Math.hypot(dx, dy) > 4) { drag.live = true; const el = $('xn-' + drag.id); if (el) el.classList.add('lifted'); }
+      if (!drag.live) return;
+      drag.nx = Math.round(drag.ox + dx / view.k); drag.ny = Math.round(drag.oy + dy / view.k);
+      pos[drag.id] = { x: drag.nx, y: drag.ny };
+      const el = $('xn-' + drag.id); if (el) { el.style.left = drag.nx + 'px'; el.style.top = drag.ny + 'px'; }
+      renderEdges(); return;
+    }
+    if (drag.kind === 'link') {
+      const w = toWorld(e.clientX, e.clientY), p = bez(drag.a, w);
+      renderEdges();
+      $('xa-svg').insertAdjacentHTML('beforeend', `<path class="tmp" d="${pathD(p)}"/>`);
+    }
+  });
+  const end = async (e) => {
+    pts.delete(e.pointerId);
+    if (pinch) { if (pts.size < 2) pinch = null; return; }
+    const d = drag; drag = null; vp.classList.remove('panning');
+    if (!d) return;
+    if (d.timer) clearTimeout(d.timer);
+    if (d.kind === 'pan') { if (!d.moved && d.edge) { const ed = edges.find((x) => x.id === d.edge); if (ed) edgeSheet(ed); } else if (!d.moved) { selNode = null; selEdge = null; renderAll(); } return; }
+    if (d.kind === 'node') {
+      if (d.pan) return;
+      if (!d.live) { const n = nodeById(d.id); if (n) nodeSheet(n); return; }
+      if (d.nx !== d.ox || d.ny !== d.oy) {
+        const n = nodeById(d.id); if (n) { n.x = d.nx; n.y = d.ny; }
+        await write('nodes', d.id, { x: d.nx, y: d.ny });
+      }
+      renderAll(); return;
+    }
+    if (d.kind === 'link') {
+      const el = document.elementFromPoint(e.clientX, e.clientY), card = el && el.closest('.xn');
+      renderEdges();
+      if (!card) { hint('Drop the line on another card to link them.'); return; }
+      const to = card.dataset.node;
+      if (to === d.from) return;
+      if (edges.some((x) => x.from === d.from && x.to === to)) { hint('Those two are already linked.'); return; }
+      const fn = nodeById(d.from), tn = nodeById(to);
+      const id = ('e-' + fn.code + '-' + tn.code).toLowerCase().replace(/[^a-z0-9-]/g, '');
+      const ok = await write('edges', id, { from: d.from, to, label: '', kind: 'data', note: '', updated: now(), history: [histEntry('Linked ' + fn.code + ' to ' + tn.code)] }, 'set');
+      if (ok) { selEdge = id; const ed = edges.find((x) => x.id === id) || { id, from: d.from, to, label: '', kind: 'data' }; edgeSheet(ed, true); }
+    }
+  };
+  vp.addEventListener('pointerup', end);
+  vp.addEventListener('pointercancel', (e) => { pts.delete(e.pointerId); pinch = null; if (drag && drag.timer) clearTimeout(drag.timer); drag = null; vp.classList.remove('panning'); renderAll(); });
+  vp.addEventListener('keydown', (e) => {
+    const card = e.target.closest && e.target.closest('.xn');
+    if (card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); const n = nodeById(card.dataset.node); if (n) nodeSheet(n); }
+  });
+
+  $('xa-zin').addEventListener('click', () => zoomAt(1.2, vp.clientWidth / 2, vp.clientHeight / 2));
+  $('xa-zout').addEventListener('click', () => zoomAt(1 / 1.2, vp.clientWidth / 2, vp.clientHeight / 2));
+  $('xa-fit').addEventListener('click', fit);
+  $('xa-flowbtn').addEventListener('click', () => { flow = !flow; keepUi(); renderAll(); });
+  $('xa-mode-canvas').addEventListener('click', () => { mode = 'canvas'; keepUi(); renderAll(); if (!fitted[sys]) fit(); });
+  $('xa-mode-list').addEventListener('click', () => { mode = 'list'; keepUi(); renderAll(); });
+  $('xa-run').addEventListener('change', (e) => { runSel = e.target.value; renderAll(); });
+  $('xa-systems').addEventListener('click', (e) => { const b = e.target.closest('[data-sys]'); if (b) { sys = b.dataset.sys; keepUi(); renderAll(); if (!fitted[sys]) fit(); } });
+  $('xa-list').addEventListener('click', (e) => { const b = e.target.closest('[data-node]'); if (b) { const n = nodeById(b.dataset.node); if (n) nodeSheet(n); } });
+  $('xa-tidy').addEventListener('click', async () => {
+    const p = layout(sysNodes(), sysEdges());
+    for (const n of sysNodes()) { n.x = p[n.id].x; n.y = p[n.id].y; }
+    renderAll(); fit();
+    for (const n of sysNodes()) await write('nodes', n.id, { x: p[n.id].x, y: p[n.id].y });
+  });
+
+  // ------------------------------------------------------------------ live actions (optional; only when set up and allowed)
+  const checkLive = async () => {
+    if (live) return live;
+    live = { send: false, fire: false, why: '' };
+    try {
+      const mcp = window.claude && window.claude.use ? await window.claude.use('mcp') : null;
+      if (!mcp) { live.why = 'This page has no access to agent sessions here.'; return live; }
+      const r = await mcp.listTools(LIVE_SERVER);
+      const s = (r.servers || []).find((x) => x.server === LIVE_SERVER);
+      const names = new Set(((s && s.tools) || []).map((t) => t.name));
+      live = { send: names.has('send_message'), fire: names.has('fire_trigger'), mcp, why: s ? '' : 'The agent connector is not connected for you.' };
+      if (s && !live.send && !live.fire) live.why = 'Your access to the agent connector does not include sending.';
+    } catch (e) { live.why = e && e.code === 'not_granted' ? 'You turned off agent access for this page.' : 'Agent access is not available here.'; }
+    return live;
+  };
+  const sendNow = async (n, text) => {
+    const lv = (meta && meta.live) || {}, sid = n.agent_session || lv.session_id;
+    if (!sid) return { ok: false, why: 'No agent session is set for this node.' };
+    const l = await checkLive();
+    if (!l.send) return { ok: false, why: l.why || 'Sending is not available.' };
+    const board = meta && meta.board_url ? ' Board: ' + meta.board_url : '';
+    try {
+      await l.mcp.callTool(LIVE_SERVER, 'send_message', { session_id: sid, message: `Direction from the architecture board for node ${n.code} (${n.title}): ${text}\nRead the node on the board, act on it, then mark the direction done with a one-line answer.${board}` });
+      return { ok: true };
+    } catch (e) { return { ok: false, why: (e && e.message) || 'The send failed.' }; }
+  };
+  $('xa-runnow').addEventListener('click', async () => {
+    const lv = (meta && meta.live) || {};
+    const l = await checkLive();
+    if (!l.fire) { toast(l.why || 'Running from here is not available.'); renderSystems(); return; }
+    try { await l.mcp.callTool(LIVE_SERVER, 'fire_trigger', { trigger_id: lv.trigger_id, text: 'Started from the architecture board for system ' + curSys().name + '.' }); toast('Run started. Status updates when the run reports back.'); }
+    catch (e) { toast((e && e.message) || 'Could not start the run.'); }
+  });
+
+  // ------------------------------------------------------------------ side sheets
+  const closeSheet = () => {
+    flash = {};
+    $('xa-sheet').hidden = true; $('xa-shade').hidden = true;
+    const id = openId, k = openKind; openId = null; openKind = null; delete $('xa-sheet').dataset.dirty;
+    if (k === 'node' && id) { const el = $('xn-' + id); if (el) el.focus(); }
+  };
+  $('xa-shade').addEventListener('click', closeSheet);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('xa-sheet').hidden) closeSheet(); });
+  const showSheet = () => { $('xa-sheet').hidden = false; $('xa-shade').hidden = false; delete $('xa-sheet').dataset.dirty; };
+  // A message under a form survives the re-render that the saved write itself triggers.
+  let flash = {};
+  const msg = (id, cls, t) => { flash[id] = { cls, t, at: Date.now() }; const m = $(id); if (m) { m.className = cls; m.textContent = t; } };
+  const reflash = () => { for (const [id, f] of Object.entries(flash)) { if (Date.now() - f.at > 8000) { delete flash[id]; continue; } const m = $(id); if (m) { m.className = f.cls; m.textContent = f.t; } } };
+
+  const ticketLinks = (ids) => (ids || []).map((t) => {
+    const tk = tickets.find((x) => x.id === t);
+    return `<button type="button" data-ticket="${esc(t)}">${esc(tk ? tk.code + ' ' + (tk.title || '') : t.toUpperCase())}</button>`;
+  }).join('');
+
+  const nodeSheet = (n) => {
+    openKind = 'node'; openId = n.id; selNode = n.id; selEdge = null;
+    const s = statusOf(n), ins = sysEdges().filter((e) => e.to === n.id), outs = sysEdges().filter((e) => e.from === n.id);
+    const spec = n.spec || {}, lv = (meta && meta.live) || {}, sid = n.agent_session || lv.session_id;
+    const dirs = [...(n.directions || [])].reverse();
+    const old = s && s.at && (Date.now() - Date.parse(s.at)) > staleH() * 36e5;
+    $('xa-sheet').innerHTML = `
+      <div class="top"><div class="meta k-${esc(n.kind || 'code')}"><span class="id">${esc(n.code)}</span><span class="kd">${esc(KINDS[n.kind] || n.kind || 'Step')}</span><span class="xa-note">${esc(curSys().name)}</span></div>
+        <div class="xa-row2"><button class="xa-btn ghost" type="button" id="xa-copy" title="Copy the node ID">Copy ID</button><button class="xa-btn ghost" type="button" id="xa-close">Close</button></div></div>
+      <h2 id="xa-title">${esc(n.title)}</h2>
+      ${n.does ? `<p>${esc(n.does)}</p>` : ''}
+      <div class="xa-sec"><div class="xa-sec-t"><span>Status</span><span>${runSel === 'latest' ? 'Last report' : 'Selected run'}</span></div>
+        <div class="xa-status">${s ? `<div class="ln1"><span class="xa-dot ${esc(s.state)}"></span>${esc(STATES[s.state] || s.state)}${s.in !== undefined || s.out !== undefined ? `<span class="xa-note">${s.in !== undefined ? esc(s.in) + ' in' : ''}${s.in !== undefined && s.out !== undefined ? ' · ' : ''}${s.out !== undefined ? esc(s.out) + ' out' : ''}${s.ms !== undefined ? ' · ' + esc(s.ms) + ' ms' : ''}</span>` : ''}</div>
+          ${s.note ? `<p>${esc(s.note)}</p>` : ''}<span class="when">Reported ${esc(when(s.at))} (${esc(ago(s.at))})${s.by ? ' by ' + esc(s.by) : ''}${old ? '. Older than ' + staleH() + ' h, so it may be out of date.' : ''}</span>`
+          : '<p class="xa-note">No agent has reported on this node yet. Status appears when an agent or a run writes it.</p>'}</div></div>
+      ${configSec(n)}
+      <div class="xa-sec"><div class="xa-sec-t"><span>Directions for the agent</span><span>${openDirs(n).length} open</span></div>
+        ${dirs.length ? `<ul class="xa-dirs">${dirs.map((d) => `<li class="${esc(d.state)}"><time>${esc(when(d.at))} · ${esc(names[d.uid] || 'You')} · ${esc(DIRSTATE[d.state] || d.state)}</time>${esc(d.text)}${d.answer ? `<span class="ans">${esc(d.answer)}</span>` : ''}${(d.state === 'open') && canWrite ? ` <button class="xa-btn ghost" style="padding:1px 8px;font-size:.74rem" type="button" data-withdraw="${esc(d.id)}">Withdraw</button>` : ''}</li>`).join('')}</ul>` : ''}
+        ${canWrite ? `<form class="xa-box" id="xa-dform"><label class="f" for="xa-dtext">New direction</label>
+          <textarea id="xa-dtext" placeholder="Tell the agent what to change, check or build on this node"></textarea>
+          <div class="xa-row2"><button class="xa-btn" type="submit">Save direction</button>${sid && !preview ? '<label class="xa-note"><input type="checkbox" id="xa-dsend" checked> Also send now to the agent</label>' : ''}<span id="xa-dmsg" aria-live="polite"></span></div>
+          <p class="xa-note">${sid ? 'Saved directions are read at the next board check. "Send now" also messages the agent session straight away, if your access allows it.' : 'Saved directions are read by the agent at its next board check. Nothing is sent straight away.'}</p></form>` : ''}
+      </div>
+      <div class="xa-sec"><div class="xa-sec-t">Data flow</div>
+        <dl class="xa-facts">
+          <dt>Gets from</dt><dd><div class="xa-links">${ins.map((e) => `<button type="button" data-jump="${esc(e.from)}">${esc((nodeById(e.from) || {}).code)}${e.label ? ' · ' + esc(e.label) : ''}</button>`).join('') || '<span class="xa-note">Nothing. This is a start point.</span>'}</div></dd>
+          <dt>Sends to</dt><dd><div class="xa-links">${outs.map((e) => `<button type="button" data-jump="${esc(e.to)}">${esc((nodeById(e.to) || {}).code)}${e.label ? ' · ' + esc(e.label) : ''}</button>`).join('') || '<span class="xa-note">Nothing. This is an end point.</span>'}</div></dd>
+        </dl></div>
+      <div class="xa-sec"><div class="xa-sec-t">How it is built</div>
+        <dl class="xa-facts">
+          ${n.where ? `<dt>Code</dt><dd><code>${esc(n.where)}</code></dd>` : ''}
+          ${spec.model ? `<dt>Model</dt><dd>${esc(spec.model)}</dd>` : ''}
+          ${spec.prompt ? `<dt>Prompt</dt><dd><code>${esc(spec.prompt)}</code></dd>` : ''}
+          ${spec.config ? `<dt>Config</dt><dd><code>${esc(spec.config)}</code></dd>` : ''}
+          ${spec.rules ? `<dt>Rules</dt><dd>${esc(spec.rules)}</dd>` : ''}
+          ${n.handoff ? `<dt>Hands to a person when</dt><dd>${esc(n.handoff)}</dd>` : ''}
+          ${n.version ? `<dt>Version</dt><dd>${esc(n.version)}</dd>` : ''}
+          ${sid ? `<dt>Agent session</dt><dd>${esc(n.agent_label || lv.session_label || 'Set')}</dd>` : ''}
+        </dl>
+        ${!n.where && !spec.model && !spec.prompt && !spec.config && !spec.rules && !n.handoff ? '<p class="xa-note">Not written yet.</p>' : ''}</div>
+      ${(n.tickets || []).length ? `<div class="xa-sec"><div class="xa-sec-t">Tickets</div><div class="xa-links">${ticketLinks(n.tickets)}</div></div>` : ''}
+      ${canWrite ? `<details class="xa-sec" id="xa-edit"><summary class="xa-sec-t" style="cursor:pointer">Edit details</summary>
+        <form id="xa-eform" style="display:grid;gap:6px;margin-top:8px">
+          <label class="f" for="xa-et">Title</label><input class="t" id="xa-et" value="${esc(n.title)}" required>
+          <label class="f" for="xa-ek">Kind</label><select id="xa-ek">${Object.entries(KINDS).map(([k, l]) => `<option value="${k}" ${n.kind === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
+          <label class="f" for="xa-ed">What it does</label><textarea id="xa-ed">${esc(n.does || '')}</textarea>
+          <label class="f" for="xa-eh">Hands to a person when</label><input class="t" id="xa-eh" value="${esc(n.handoff || '')}">
+          <label class="f" for="xa-ew">Code path</label><input class="t" id="xa-ew" value="${esc(n.where || '')}">
+          <div class="xa-row2"><button class="xa-btn" type="submit">Save details</button><span id="xa-emsg" aria-live="polite"></span></div>
+          <p class="xa-note">The node ID ${esc(n.code)} never changes. To change how the agent itself works, write a direction above so the change lands in the code too.</p>
+        </form>
+        <div class="xa-row2" style="margin-top:10px"><button class="xa-btn danger" type="button" id="xa-del">Remove node</button><span id="xa-delmsg" aria-live="polite"></span></div>
+      </details>` : ''}
+      ${(n.history || []).length ? `<div class="xa-sec"><div class="xa-sec-t">History</div><ol class="xa-hist">${[...n.history].reverse().slice(0, 30).map((h) => `<li><time>${esc(when(h.at))} · ${esc(who(h))}</time>${esc(h.text)}</li>`).join('')}</ol></div>` : ''}`;
+    showSheet(); reflash();
+    renderEdgesSel();
+    const sh = $('xa-sheet');
+    $('xa-close').addEventListener('click', closeSheet);
+    $('xa-copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(n.code); toast('Copied ' + n.code); } catch { toast(n.code); } });
+    sh.querySelectorAll('[data-jump]').forEach((b) => b.addEventListener('click', () => { const t = nodeById(b.dataset.jump); if (t) { nodeSheet(t); centerOn(t.id); } }));
+    sh.querySelectorAll('[data-ticket]').forEach((b) => b.addEventListener('click', () => openTicket(b.dataset.ticket)));
+    sh.addEventListener('input', () => { sh.dataset.dirty = '1'; });
+    wireConfig(n, sh);
+    const df = $('xa-dform');
+    if (df) df.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const text = $('xa-dtext').value.trim();
+      if (!text) { msg('xa-dmsg', 'xa-err', 'Write the direction first.'); return; }
+      const d = { id: 'd' + Date.now().toString(36), at: now(), uid: myId || null, text, state: 'open' };
+      const send = $('xa-dsend') && $('xa-dsend').checked;
+      const ok = await write('nodes', n.id, { directions: [...(n.directions || []), d], updated: now(), history: [...(n.history || []), histEntry('Direction: ' + text)] });
+      if (!ok) return;
+      delete sh.dataset.dirty;
+      if (send) {
+        msg('xa-dmsg', 'xa-note', 'Saved. Sending…');
+        const r = await sendNow(n, text);
+        msg('xa-dmsg', r.ok ? 'xa-ok' : 'xa-err', r.ok ? 'Saved and sent to the agent.' : 'Saved for the next board check. Not sent: ' + r.why);
+      } else msg('xa-dmsg', 'xa-ok', 'Saved. The agent picks it up at its next board check.');
+    });
+    sh.querySelectorAll('[data-withdraw]').forEach((b) => b.addEventListener('click', async () => {
+      const ds = (n.directions || []).map((d) => d.id === b.dataset.withdraw ? { ...d, state: 'declined', answer: 'Withdrawn by you.', answered_at: now() } : d);
+      await write('nodes', n.id, { directions: ds, updated: now() });
+    }));
+    const ef = $('xa-eform');
+    if (ef) ef.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const patch = { title: $('xa-et').value.trim() || n.title, kind: $('xa-ek').value, does: $('xa-ed').value.trim(), handoff: $('xa-eh').value.trim(), where: $('xa-ew').value.trim(), updated: now() };
+      patch.history = [...(n.history || []), histEntry('Details edited')];
+      if (await write('nodes', n.id, patch)) { delete sh.dataset.dirty; msg('xa-emsg', 'xa-ok', 'Saved.'); }
+    });
+    const del = $('xa-del');
+    if (del) del.addEventListener('click', async () => {
+      if (del.dataset.sure !== '1') { del.dataset.sure = '1'; del.textContent = 'Remove ' + n.code + ' and its links'; msg('xa-delmsg', 'xa-err', 'Press again to confirm. The ID is never reused.'); return; }
+      for (const ed of edges.filter((x) => x.from === n.id || x.to === n.id)) await write('edges', ed.id, null, 'delete');
+      if (await write('nodes', n.id, null, 'delete')) { closeSheet(); selNode = null; toast(n.code + ' removed.'); }
+    });
+  };
+
+  const edgeSheet = (e, fresh) => {
+    openKind = 'edge'; openId = e.id; selEdge = e.id; selNode = null;
+    const a = nodeById(e.from) || {}, b = nodeById(e.to) || {}, cnt = edgeCount(e);
+    $('xa-sheet').innerHTML = `
+      <div class="top"><span class="xa-sec-t">Link</span><button class="xa-btn ghost" type="button" id="xa-close">Close</button></div>
+      <h2 id="xa-title"><span class="id">${esc(a.code)}</span> → <span class="id">${esc(b.code)}</span></h2>
+      <p>${esc(a.title)} sends to ${esc(b.title)}.</p>
+      ${cnt !== undefined && cnt !== null ? `<p class="xa-note">${runSel === 'latest' ? 'Last reported' : 'In the selected run'}: ${esc(cnt)} items passed along this link.</p>` : ''}
+      ${canWrite ? `<form id="xa-lform" style="display:grid;gap:6px">
+        <label class="f" for="xa-ll">What passes along it</label><input class="t" id="xa-ll" value="${esc(e.label || '')}" placeholder="For example: matched invoices">
+        <label class="f" for="xa-lk">Kind</label><select id="xa-lk"><option value="data" ${(e.kind || 'data') === 'data' ? 'selected' : ''}>Data</option><option value="control" ${e.kind === 'control' ? 'selected' : ''}>Control (a go or stop signal)</option><option value="feedback" ${e.kind === 'feedback' ? 'selected' : ''}>Feedback (goes back up the line)</option></select>
+        <label class="f" for="xa-ln">Note</label><textarea id="xa-ln">${esc(e.note || '')}</textarea>
+        <div class="xa-row2"><button class="xa-btn" type="submit">Save link</button><button class="xa-btn danger" type="button" id="xa-ldel">Remove link</button><span id="xa-lmsg" aria-live="polite"></span></div>
+      </form>` : (e.note ? `<p>${esc(e.note)}</p>` : '')}`;
+    showSheet(); reflash(); renderEdgesSel();
+    $('xa-close').addEventListener('click', closeSheet);
+    const f = $('xa-lform');
+    if (f) {
+      if (fresh) $('xa-ll').focus();
+      f.addEventListener('input', () => { $('xa-sheet').dataset.dirty = '1'; });
+      f.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        if (await write('edges', e.id, { label: $('xa-ll').value.trim(), kind: $('xa-lk').value, note: $('xa-ln').value.trim(), updated: now() })) { delete $('xa-sheet').dataset.dirty; msg('xa-lmsg', 'xa-ok', 'Saved.'); }
+      });
+      $('xa-ldel').addEventListener('click', async () => { if (await write('edges', e.id, null, 'delete')) { closeSheet(); selEdge = null; renderAll(); } });
+    }
+  };
+  const renderEdgesSel = () => {
+    document.querySelectorAll('.xn.sel').forEach((x) => x.classList.remove('sel'));
+    if (selNode) { const el = $('xn-' + selNode); if (el) el.classList.add('sel'); }
+    if (mode === 'canvas') renderEdges();
+  };
+  const centerOn = (id) => {
+    const p = pos[id]; if (!p || mode !== 'canvas') return;
+    view.x = vp.clientWidth / 2 - (p.x + NW() / 2) * view.k; view.y = vp.clientHeight / 2 - (p.y + 50) * view.k; applyView();
+  };
+  const openTicket = (id) => {
+    if (preview) return;
+    closeSheet();
+    if (window.boardView) window.boardView.set('tickets');
+    showMine(false);
+    setTimeout(() => { const el = $('card-' + id); if (el) { el.scrollIntoView({ block: 'center' }); el.click(); } }, 60);
+  };
+
+  // New node: placed in the middle of the view, with the next ID for this system. IDs are never reused.
+  $('xa-add').addEventListener('click', () => {
+    openKind = 'new'; openId = null;
+    $('xa-sheet').innerHTML = `
+      <div class="top"><span class="xa-sec-t">New node in ${esc(curSys().name)}</span><button class="xa-btn ghost" type="button" id="xa-close">Close</button></div>
+      <h2 id="xa-title">Add a node</h2>
+      <form id="xa-nform" style="display:grid;gap:6px">
+        <label class="f" for="xa-nt">Title</label><input class="t" id="xa-nt" required placeholder="For example: Match payments to invoices">
+        <label class="f" for="xa-nk">Kind</label><select id="xa-nk">${Object.entries(KINDS).map(([k, l]) => `<option value="${k}" ${k === 'agent' ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
+        <label class="f" for="xa-nd">What it does</label><textarea id="xa-nd" placeholder="One or two lines"></textarea>
+        <div class="xa-row2"><button class="xa-btn" type="submit">Add node</button><span id="xa-nmsg" aria-live="polite"></span></div>
+        <p class="xa-note">It gets the next ID for this system. Link it by dragging from its right-edge dot to another card.</p>
+      </form>`;
+    showSheet();
+    $('xa-close').addEventListener('click', closeSheet);
+    $('xa-nt').focus();
+    $('xa-nform').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const s = curSys(), pre = s.prefix || 'N';
+      const used = nodes.filter((x) => (x.system || systems()[0].id) === s.id).map((x) => parseInt(String(x.code || '').split('-').pop(), 10) || 0);
+      const last = Math.max(0, +((meta && meta.last_n && meta.last_n[s.id]) || 0), ...used);
+      const num = last + 1, code = pre + '-' + String(num).padStart(2, '0'), id = code.toLowerCase();
+      const c = toWorld(vp.getBoundingClientRect().left + vp.clientWidth / 2, vp.getBoundingClientRect().top + vp.clientHeight / 2);
+      let x = Math.round(c.x - NW() / 2), y = Math.round(c.y - 50);
+      while (Object.values(pos).some((q) => Math.abs(q.x - x) < NW() + 20 && Math.abs(q.y - y) < 140)) y += 160;
+      const doc = { code, system: s.id, title: $('xa-nt').value.trim(), kind: $('xa-nk').value, does: $('xa-nd').value.trim(), x, y, status: null, directions: [], tickets: [], spec: {}, updated: now(), history: [histEntry('Node added')] };
+      if (!(await write('nodes', id, doc, 'set'))) return;
+      if (!preview && db) { try { await db.collection('meta').doc('architecture').update({ last_n: { ...((meta && meta.last_n) || {}), [s.id]: num } }); } catch { /* the max of existing IDs still guards */ } }
+      closeSheet(); selNode = id; toast(code + ' added.');
+    });
+  });
+
+  const resolveNames = async () => {
+    if (!user || typeof user.profiles !== 'function') return;
+    const ids = [...new Set([...nodes.flatMap((n) => [...(n.history || []), ...(n.directions || [])]), ...changes].map((h) => h.uid).filter(Boolean))].filter((i) => !names[i]);
+    if (!ids.length) return;
+    try { const ps = await user.profiles(ids); for (const i of ids) { const nm = ps[i] && ps[i].name; if (nm) names[i] = nm; } } catch { /* generic names */ }
+  };
+
+  // ------------------------------------------------------------------ start
+  const sample = () => {
+    meta = { enabled: true, systems: [{ id: 'collections', name: 'Collections pipeline (sample)', prefix: 'COL' }] };
+    const N = (n, kind, title, does, extra = {}) => ({ id: 'col-' + String(n).padStart(2, '0'), code: 'COL-' + String(n).padStart(2, '0'), system: 'collections', kind, title, does, directions: [], history: [], ...extra });
+    const t = (h) => new Date(Date.now() - h * 36e5).toISOString();
+    nodes = [
+      N(1, 'source', 'Data intake', 'Loads invoices, payments, customers and tickets.', { status: { state: 'ok', in: 4, out: 4, at: t(2), by: 'Sample run' } }),
+      N(2, 'agent', 'Customer matching', 'Links customer names that differ across systems, with a confidence score.', { status: { state: 'warn', out: 212, note: '9 names below the confidence bar, sent to review.', at: t(2), by: 'Sample run' }, handoff: 'Match confidence under 0.85' }),
+      N(3, 'code', 'Payment matching', 'Matches payments to open invoices by amount, date and reference.', { status: { state: 'ok', out: 341, at: t(2), by: 'Sample run' } }),
+      N(4, 'agent', 'Ticket reading', 'Reads support tickets for complaints and disputes on each account.', { status: { state: 'ok', out: 58, at: t(2), by: 'Sample run' } }),
+      N(5, 'agent', 'Verdict', 'Chase, Hold or Probably paid, with the evidence and a confidence.', { status: { state: 'ok', out: 341, at: t(2), by: 'Sample run' }, directions: [{ id: 'd1', at: t(1), text: 'Show the ticket quote that caused each Hold.', state: 'open' }] }),
+      N(6, 'check', 'Validation checks', 'Back-tests verdicts against later payments and flags misses.', { status: { state: 'fail', note: '3 Chase verdicts were paid within 5 days.', at: t(2), by: 'Sample run' } }),
+      N(7, 'human', 'Human approval', 'The collections lead approves, edits or rejects each verdict.', {}),
+    ];
+    const E = (a, b, label, kind = 'data') => ({ id: `e-col-${a}-col-${b}`, from: 'col-' + String(a).padStart(2, '0'), to: 'col-' + String(b).padStart(2, '0'), label, kind });
+    const cfgAt = t(3);
+    meta.config = { collections: { version: 3, hash: 'sample', file: 'workflows/collections.json', synced_at: cfgAt } };
+    nodes[1].config = { enabled: true, version: 3, settings: { fuzzy_min: { type: 'number', value: 0.92, min: 0.8, max: 1, label: 'Lowest fuzzy name score accepted' } } };
+    nodes[3].config = { enabled: false, version: 3, settings: { window_days: { type: 'number', integer: true, value: 120, min: 30, max: 365, label: 'Days of tickets to read' } } };
+    nodes[4].config = { enabled: true, required: true, version: 3, settings: {
+      model: { type: 'choice', value: 'model-a', options: ['model-a', 'model-b'], label: 'Model' },
+      min_confidence: { type: 'number', value: 0.8, min: 0.5, max: 0.99, label: 'Below this, the verdict goes to a person' },
+      routes: { type: 'routes', targets: ['chase', 'hold', 'person'], fields: ['verdict', 'confidence'], label: 'Where each verdict goes', value: { rules: [{ if: { field: 'confidence', op: 'lte', value: 0.8 }, to: 'person' }, { if: { field: 'verdict', op: 'equals', value: 'Chase' }, to: 'chase' }], default: 'hold' } } } };
+    changes = [
+      { id: 'c1', workflow: 'collections', node: 'COL-02', key: 'fuzzy_min', from: 0.9, to: 0.92, at: t(5), by: 'chat', state: 'applied', version: 2 },
+      { id: 'c2', workflow: 'collections', node: 'COL-04', key: 'enabled', from: true, to: false, at: t(4), by: 'board', state: 'applied', version: 3 },
+      { id: 'c3', workflow: 'collections', node: 'COL-05', key: 'min_confidence', from: 0.8, to: 0.85, at: t(.5), by: 'board', state: 'pending' },
+    ];
+    runs = [{ id: 'run-sample', system: 'collections', at: t(2), by: 'Sample run', config: { version: 2 }, nodes: {} }];
+    edges = [E(1, 2, 'customers'), E(1, 3, 'payments'), E(1, 4, 'tickets'), E(2, 3, 'customer IDs'), E(3, 5, 'matched invoices'), E(4, 5, 'complaints'), E(5, 6, 'verdicts'), E(6, 7, 'checked verdicts'), E(7, 5, 'corrections', 'feedback')];
+  };
+
+  const start = async () => {
+    shell();
+    if (preview) { sample(); enabled = true; renderAll(); requestAnimationFrame(fit); return; }
+    db = window.claude && window.claude.use ? await window.claude.use('db') : null;
+    if (!db) return;
+    try { user = await window.claude.use('user'); if (user) { myId = await user.id(); if (typeof user.can === 'function' && (await user.can('data.write')) === false) canWrite = false; } } catch { /* keep inputs */ }
+    db.collection('meta').onSnapshot((snap) => {
+      const d = snap.docs.find((x) => x.id === 'architecture');
+      meta = d ? d.data() : null;
+      const on = !!(meta && meta.enabled);
+      setEnabled(on);
+      if (on && !started) {
+        started = true;
+        db.collection('nodes').onSnapshot((s) => { nodes = s.docs.map((x) => ({ id: x.id, ...x.data() })); renderAll(); if (isShown() && !fitted[sys]) requestAnimationFrame(fit); resolveNames().then(() => { if (openKind === 'node' && !$('xa-sheet').dataset.dirty) renderAll(); }); }, () => {});
+        db.collection('edges').onSnapshot((s) => { edges = s.docs.map((x) => ({ id: x.id, ...x.data() })); renderAll(); }, () => {});
+        db.collection('runs').onSnapshot((s) => { runs = s.docs.map((x) => ({ id: x.id, ...x.data() })); renderAll(); }, () => {});
+        db.collection('changes').onSnapshot((s) => { changes = s.docs.map((x) => ({ id: x.id, ...x.data() })); resolveNames(); renderAll(); }, () => {});
+        db.collection('tickets').onSnapshot((s) => { tickets = s.docs.map((x) => ({ id: x.id, code: x.data().code, title: x.data().title })); }, () => {});
+      }
+      renderAll();
+    }, () => {});
+  };
+  addEventListener('resize', () => { if (isShown()) renderAll(); });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();
+</script>
+<!-- arch-viewer:end -->

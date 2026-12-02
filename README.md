@@ -1,87 +1,75 @@
-# Agent Skills
+# Agent skills
 
-Reusable [Claude Code](https://docs.anthropic.com/en/docs/claude-code) skills for agentic development. Install globally to use across any project.
+Stand-alone, reusable skills for planning, building and checking AI-assisted tools, plus the scripts and page templates they use. Nothing here belongs to one project: every project-specific fact comes in as an input, a config file or a labelled example.
 
-## Quick Install (All Skills)
+**Which copy is live.** A skill saved to your account is the live copy, available in every project and session on that account. This repo is the versioned source: change a skill here first, then save the update to the account so the two stay in step.
 
-```bash
-bash install.sh
-```
+## The skills, in the order they chain
 
-Or install a single skill:
+| Step | Skill | Writes | Needs |
+| --- | --- | --- | --- |
+| Discovery 1 | `grill-me-80-20` | `01-root-problem.md` | nothing |
+| Discovery 1b | `data-intake-check` (light mode) | `01b-data-reality.md` | data, optional |
+| Discovery 2 | `constraint-mapper` | `02-constraint-map.md` | nothing (reads 01, 01b if present) |
+| Discovery 3 | `simplify-before-ai` | `03-ai-scope.md` | nothing (reads 01 to 02) |
+| Discovery 4 | `bold-bet-brief` | `04-decision-brief.md` | nothing (reads 01 to 03) |
+| Plan | `usable-by-design` (plan mode) | `05-ui-spec.md` with usability done tests | nothing |
+| Build | `build-conductor` | runs the plan to done tests; `conductor.py` is its launcher | a plan; a dev board optional |
+| Build | `data-intake-check` (full) | data intake report | the data |
+| Gate | `output-check` | run-time gate on every fact the tool shows | the tool |
+| QA | `evidence-harness` | accuracy bench and misses write-up | known answers |
+| QA | `adversarial-reviewer` | ranked findings with evidence | finished work |
+| QA | `security-reviewer` | pre-share security report | the app |
+| QA | `usable-by-design` (review mode) | `checks/ux-review.md` and `.json` | the built UI |
+| Board | `dev-board` | a private project board | an artifact host with a database |
+| Board | `dev-board-architecture` | Architecture tab on that board | **requires** `dev-board` |
+| Setup | `scaffold` | a new project's agent structure (instructions file, skills, rules, memory) | nothing |
 
-```bash
-bash install.sh scaffold
-```
+Each skill runs on its own. When a dev board exists, skills show their results on it as tabs by writing data only (the module contract in `skills/dev-board/SKILL.md`); without a board they write their own files. Every skill logs one run record per use (`docs/TELEMETRY.md`). The discovery flow and an orchestrator prompt are in `docs/discovery-suite.md`.
 
-## Available Skills
+## What else is here
 
-| Skill | Command | Description |
-|-------|---------|-------------|
-| [scaffold](skills/scaffold/) | `/scaffold` | Bootstrap any new project with full agentic structure: CLAUDE.md, skills, rules, agents, memory |
+| Path | What it is |
+| --- | --- |
+| `templates/dev-board/template.html` | Board page source with `{{PROJECT}}` and `{{PREFIX}}` placeholders. The `dev-board` skill also reads a published copy. |
+| `templates/dev-board/arch-module.html` | The Architecture tab module, spliced into a board page between its markers |
+| `tools/workflow-settings/wfctl.py` | The one tool for changing a workflow config file safely (type and bound checks, conflict check, version bump). Standard-library Python. Tests: `python3 -m pytest tools/workflow-settings` |
+| `skills/build-conductor/conductor.py` | The build conductor's launcher (time and call caps, run records) |
+| `docs/TELEMETRY.md` | The run-record convention every skill follows |
 
-## What Are Skills?
+The board's reality sweep (`tools/dev-board/sweep.py`) is written per project, because it reads that project's code host, deploys and tests; the `dev-board` skill says what it must do.
 
-Skills are reusable workflow instructions for Claude Code. When you type `/scaffold` in any Claude Code session, the agent reads the `SKILL.md` file and follows its instructions — interviewing you about the project, then generating a complete project structure.
+## Installing on any machine or account
 
-Skills live at `~/.claude/skills/<name>/SKILL.md` (global, available everywhere) or `<project>/.claude/skills/<name>/SKILL.md` (project-scoped).
-
-## How It Works
-
-```
-~/.claude/
-└── skills/
-    └── scaffold/
-        └── SKILL.md    ← Claude reads this when you type /scaffold
-```
-
-The install script copies skills from this repo into your `~/.claude/skills/` directory. That's it — no dependencies, no build step, just markdown files.
-
-## Adding New Skills
-
-1. Create a directory under `skills/` with your skill name
-2. Add a `SKILL.md` file with the skill instructions
-3. Run `bash install.sh <skill-name>` to install locally
-4. Commit and push so it's available on other machines
-
-### Skill File Format
-
-```markdown
-# /skill-name — Short Description
-
-## Purpose
-What this skill does.
-
-## Invocation
-\`\`\`
-/skill-name
-/skill-name <args>
-\`\`\`
-
-## Workflow
-Step-by-step instructions for the agent.
-```
-
-## Installing on a New Machine
+**Every repo on this machine** (copies each skill folder, scripts included, into `~/.claude/skills/`):
 
 ```bash
 git clone https://github.com/SynSe7en7/agent-skills.git
 cd agent-skills
-bash install.sh
+bash install.sh            # all skills
+bash install.sh dev-board  # one skill
 ```
 
-Or without cloning:
+Without cloning (fetches each `SKILL.md` only, so skills that ship scripts still need the clone):
 
 ```bash
 curl -sL https://raw.githubusercontent.com/SynSe7en7/agent-skills/main/install.sh | bash -s -- remote
 ```
 
-## Uninstall
+**One repo only:** copy the skill folders into that repo's `.claude/skills/`.
 
-```bash
-# Remove a specific skill
-rm -rf ~/.claude/skills/scaffold
+**Your account (every project and session, web and desktop included):** save each skill from its `SKILL.md` to your account's skills. Copy `wfctl.py`, the templates or `conductor.py` into a project only when a skill asks for them.
 
-# Remove all skills installed from this repo
-bash uninstall.sh
-```
+**Uninstall:** `rm -rf ~/.claude/skills/<name>`.
+
+## Adding a skill
+
+1. Create `skills/<name>/SKILL.md` with `name` and `description` frontmatter, plus any scripts the skill needs in the same folder.
+2. Run `bash install.sh <name>` to install it locally, and add it to `REMOTE_SKILLS` in `install.sh`.
+3. Commit and push, then save it to your account if you want it there too.
+
+## Rules for changing a skill
+
+- Keep it stand-alone: no project, client, person or data names inside a skill. A dependency on another skill is allowed only by design, stated in a "Requires" line.
+- Code computes every number; a model only reads text and drafts. Never estimate tokens or cost.
+- Keep the human near the loop, not in it: hard stops only for Stop, a spend or time cap, and steps that can't be undone, face customers or spend money. Everything else is decide, log and continue.

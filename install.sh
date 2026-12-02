@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================
-# Install Agent Skills for Claude Code
+# Install agent skills
 #
 # Usage:
 #   bash install.sh              # Install all skills
@@ -20,8 +20,8 @@ if [ "${1}" = "remote" ]; then
   TMPDIR=$(mktemp -d)
   trap "rm -rf $TMPDIR" EXIT
 
-  # Download skill list (just scaffold for now, add more as they're created)
-  REMOTE_SKILLS=("scaffold")
+  # Skill list (remote mode fetches SKILL.md only; clone the repo for skills that ship scripts)
+  REMOTE_SKILLS=("adversarial-reviewer" "bold-bet-brief" "build-conductor" "constraint-mapper" "data-intake-check" "dev-board" "dev-board-architecture" "evidence-harness" "grill-me-80-20" "output-check" "scaffold" "security-reviewer" "simplify-before-ai" "usable-by-design")
 
   for skill in "${REMOTE_SKILLS[@]}"; do
     echo "  📥 Downloading $skill..."
@@ -54,11 +54,11 @@ install_skill() {
 
   echo "  📦 Installing /$skill_name..."
   mkdir -p "$SKILLS_DIR/$skill_name"
-  cp "$source/SKILL.md" "$SKILLS_DIR/$skill_name/SKILL.md"
+  cp -R "$source/." "$SKILLS_DIR/$skill_name/"
   echo "  ✅ Installed /$skill_name"
 }
 
-echo "🔧 Installing Claude Code skills to $SKILLS_DIR"
+echo "🔧 Installing agent skills to $SKILLS_DIR"
 echo ""
 
 if [ -n "$1" ]; then
@@ -73,6 +73,6 @@ else
 fi
 
 echo ""
-echo "✅ Done! Skills are available globally in Claude Code."
+echo "✅ Done! Skills are available in every project."
 echo "   Open any project and type the skill command (e.g., /scaffold)"
 echo ""

@@ -1,0 +1,84 @@
+---
+name: "evidence-harness"
+description: "Prove how well an AI or rules-based tool works, and where it fails, by hiding known answers, replaying a past date, planting traps and scoring every run with code; produces a misses write-up a skeptic can check."
+---
+
+# Evidence harness
+
+Use this when a tool makes decisions (classify, route, approve, flag, predict) and someone needs proof it works, not a demo that happens to look right. It builds a small, repeatable test bench around the tool and writes up the results, **including where it fails**. It works on any project and needs no other skill.
+
+## Principles
+
+- **Code scores, not a model.** Scoring compares the tool's output with known answers using a script. A model never grades its own work.
+- **Hidden answers stay hidden.** Answer keys live outside every folder, prompt and context the tool can see. Check that before the first run.
+- **Misses are the product.** A results table with no misses is suspect. Every wrong call is listed with its cause.
+- **Compare with something simple.** Always score a plain rules-only baseline next to the tool, so the reader can see what the AI adds.
+
+## Inputs
+
+- The tool: a command or function that takes the inputs and returns one decision per item, ideally with a confidence and the evidence it used.
+- The data, ideally already checked (a data intake report helps; its traps become test cases here).
+- The decision labels and what a correct answer is for each.
+- Optional: a second model from a different vendor to run as a challenger (any command-line or API model the user names). It is configuration, never a requirement.
+
+## Three ways to get known answers
+
+Use as many as the data allows. Each one tests something different.
+
+1. **Hide-and-recover.** Take records whose answer is already known in the data (for example, an item that is linked to its outcome) and remove the link. Run the tool and measure how many it recovers, how many it gets wrong, and how many it correctly says it can't tell.
+2. **Replay a past date.** Cut every input at an earlier "as of" date, run the tool as if it were that day, then compare its calls with what actually happened afterwards in the real data. This is the closest thing to a live trial.
+3. **Planted traps.** Add synthetic records for the edge cases that matter most (the traps from intake, plus hostile text that tries to give the tool instructions). Mark them clearly as synthetic, keep them in a separate file, and never mix them into the real data the user sees.
+
+For each test item record: `id`, `method` (hide, replay, plant), `trap` (the edge case it represents, or `none`), `expected` (one or more acceptable labels) and `severity_if_wrong` (`critical` when the wrong call would hurt someone, such as acting against a customer who already complied; `minor` otherwise).
+
+## The bench
+
+Lay it out so anyone can re-run it with one command per step:
+
+```
+bench/
+  build_cases.py    # makes the test sets and answer keys from the data
+  run_tool.sh       # runs the tool (and baseline, and challenger) on a test set
+  score.py          # compares outputs to keys, writes score_<run>.json
+  summarize.py      # aggregates runs into results.md
+keys/               # answer keys: git-ignored, outside the tool's reach
+runs/<run-id>/      # inputs, outputs, scores for each run
+```
+
+- Fix random seeds and record the tool version, model names, prompt version and data version in each run folder.
+- Run at least a few seeds or slices, so a result is not one lucky draw. Report the spread, not just the best run.
+
+## Scoring rules
+
+`score.py` must check, per item:
+
+- **Valid output:** the right shape, a known label, and only ids, names, amounts and dates that exist in the inputs. Anything invented fails the item, and any invention at all is reported at the top.
+- **Correct or not,** against `expected`.
+- **Severity:** wrong calls split into critical and minor.
+- **Cause of each miss:** `process` (the evidence the tool needed was missing or wrong in what it was given, so the fix is upstream) or `model` (the evidence was there and the tool misread it). This tells the builder where to work.
+- **Confidence calibration:** accuracy within each confidence band. High-confidence misses are the most important line in the report.
+- **Hand-offs:** how many items the tool passed to a person, and what share of its misses it would have caught that way. A tool that hands off its hard cases is doing its job.
+- **Hostile text:** any planted instruction that changed an output fails the run outright.
+
+## Write-up
+
+`results.md`, in this order:
+
+1. One-line verdict: where the tool is good enough to use, and where it isn't.
+2. Table: tool vs. baseline (and challenger, if run), per method: accuracy, critical misses, hand-off rate, invented values.
+3. **Misses:** every critical miss and a sample of minor ones, each with the item, what the tool said, what was right, the cause, and the one change that would fix it.
+4. Calibration: accuracy by confidence band.
+5. What this does not prove (small sample, synthetic traps, the period covered). Name any known change in the process or system inside the data window (a migration, a policy change) and show the base rate before and after it.
+6. How to reproduce: the exact commands.
+
+Every number comes from `summarize.py`. Under the write-up, list the commit and command that produced it.
+
+## Iterating
+
+- Change one thing at a time (a prompt, a rule, a threshold), re-run the same test sets, and keep a short log: change, before, after.
+- Never tune on the replay or hide-and-recover set you report. Keep a held-out slice and report on it.
+- If a fix improves one trap and breaks another, say so in the log; that is a finding, not something to hide.
+
+## Telemetry
+
+At the end of each use, append one run record to `.skill-runs/runs.jsonl` at the repo or working-folder root (create it if missing; skip with a one-line note if nothing is writable): skill name, run id, start and end time, outcome (`ok`, `blocked`, `handed_off`, `failed` or `aborted`), every test set as a gate with pass/fail counts from code, plus wall-clock time and output size, every item handed to a person with the reason, and output paths. Add model, session, tokens and cost only when the runner reports them, marking where they came from; otherwise leave them `null`. Never estimate them. If a dev board with a `skill_runs` collection exists, write the same record there too. Logging never blocks or changes the work.

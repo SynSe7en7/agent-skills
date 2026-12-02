@@ -2,3 +2,8 @@
 *.swp
 *.swo
 *~
+__pycache__/
+.pytest_cache/
+.skill-runs/
+.env
+.env.*

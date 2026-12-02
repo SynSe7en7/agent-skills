@@ -1,0 +1,2093 @@
+<title>Dev Board Template</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Instrument+Sans:wght@400;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
+<style>
+/* Layout: four lanes read left to right as a ticket's life (Backlog, On deck, In progress, Released).
+   Each ticket is one record in the board's store; a side sheet opens it for problem, solution, work and the call. */
+:root {
+  --bg: #EDF0F2; --lane: #E1E6EA; --surface: #FFFFFF; --fg: #1D2430; --muted: #5A6472; --line: #CDD5DC;
+  --ink: #0B6E8C; --inkbg: #DDEFF4; --call: #A3245F; --callbg: #F7E1EB; --ok: #2F7A43; --okbg: #E0F0E3;
+  --warn: #93600B; --warnbg: #F8ECD5; --shade: rgba(20, 26, 34, .4);
+  --display: "Bricolage Grotesque", "Instrument Sans", system-ui, sans-serif;
+  --body: "Instrument Sans", system-ui, -apple-system, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #12161B; --lane: #181E25; --surface: #1F262E; --fg: #E4E8ED; --muted: #9CA6B3; --line: #2F3944;
+  --ink: #4FC0DE; --inkbg: #15323C; --call: #F07AAE; --callbg: #3A1B2A; --ok: #7CCB8E; --okbg: #183022;
+  --warn: #E7B159; --warnbg: #352915; --shade: rgba(0, 0, 0, .58); color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #12161B; --lane: #181E25; --surface: #1F262E; --fg: #E4E8ED; --muted: #9CA6B3; --line: #2F3944;
+  --ink: #4FC0DE; --inkbg: #15323C; --call: #F07AAE; --callbg: #3A1B2A; --ok: #7CCB8E; --okbg: #183022;
+  --warn: #E7B159; --warnbg: #352915; --shade: rgba(0, 0, 0, .58); color-scheme: dark }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 var(--body); }
+.wrap { max-width: 1440px; margin: 0 auto; padding-block: 24px 48px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 16px; }
+h1, h2, h3 { font-family: var(--display); font-weight: 700; margin: 0; text-wrap: balance; }
+h1 { font-size: 1.85rem; line-height: 1.1; letter-spacing: -.01em; }
+h2 { font-size: 1.05rem; }
+h3 { font-size: .98rem; line-height: 1.3; font-weight: 600; }
+p { margin: 0; }
+a { color: var(--ink); }
+button, input, textarea, select { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+
+.head { display: flex; flex-wrap: wrap; gap: 10px 24px; align-items: end; justify-content: space-between; }
+.eyebrow { font: 600 .72rem/1 var(--mono); letter-spacing: .09em; text-transform: uppercase; color: var(--ink); margin-bottom: 8px; }
+.checked { font: 500 .8rem var(--mono); color: var(--muted); text-align: right; max-width: 46ch; }
+.checked b { color: var(--fg); font-weight: 600; }
+.checked.old b { color: var(--warn); }
+
+.summary { display: flex; flex-wrap: wrap; gap: 6px 20px; align-items: baseline; font: 500 .84rem var(--mono); color: var(--muted); }
+.summary b { font: 700 1.1rem var(--display); color: var(--fg); margin-right: 4px; font-variant-numeric: tabular-nums; }
+.summary .needs b { color: var(--call); }
+
+.tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.chip { border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 5px 10px; font: 700 .8rem var(--body); cursor: pointer; }
+.chip[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.chip.callchip[aria-pressed="true"] { background: var(--call); border-color: var(--call); color: var(--surface); }
+.search { flex: 1 1 180px; max-width: 260px; border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 6px 11px; font-size: .88rem; }
+.spacer { flex: 1 1 auto; }
+.tabs { display: none; gap: 6px; flex-wrap: wrap; }
+
+.board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.lane { background: var(--lane); border-radius: 10px; padding: 0 9px 10px; display: grid; gap: 8px; min-width: 0; }
+.lane-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 12px 4px 0; }
+.lane-head .n { font: 600 .8rem var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+.lane-note { font-size: .8rem; color: var(--muted); padding: 0 4px 2px; }
+.lane-list { display: grid; gap: 8px; }
+
+.card { text-align: left; width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 10px 11px; display: grid; gap: 6px; cursor: pointer; min-width: 0; position: relative; }
+.card:hover { border-color: var(--ink); }
+.card.needs { box-shadow: inset 3px 0 0 var(--call); }
+.card .top .code { margin-right: 6px; }
+.code { font: 600 .74rem var(--mono); color: var(--ink); white-space: nowrap; }
+.card .sum { font-size: .84rem; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.meta { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.tag { font: 600 .66rem/1 var(--mono); letter-spacing: .04em; text-transform: uppercase; border-radius: 4px; padding: 4px 6px; white-space: nowrap; background: var(--lane); color: var(--muted); }
+.tag.call { background: var(--callbg); color: var(--call); }
+.tag.decided { background: var(--okbg); color: var(--ok); }
+.tag.ver { background: var(--inkbg); color: var(--ink); }
+.tag.stale { background: var(--warnbg); color: var(--warn); }
+.prog { font: 600 .7rem var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+.bar { height: 4px; background: var(--lane); border-radius: 2px; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--ink); }
+.empty { font-size: .84rem; color: var(--muted); padding: 8px 4px; }
+
+/* drag and drop: a card lifts after a short move (mouse) or a short hold (touch); a line marks where it lands */
+.card { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.card.lifted { opacity: .35; }
+.drag-ghost { position: fixed; top: 0; left: 0; z-index: 30; pointer-events: none; margin: 0; box-shadow: 0 14px 30px rgba(20, 26, 34, .22); border-color: var(--ink); }
+.drag-pill { background: var(--surface); border: 1px solid var(--ink); border-radius: 8px; padding: 7px 11px; font: 600 .86rem var(--body); max-width: min(70vw, 320px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.drop-line { height: 3px; border-radius: 2px; background: var(--ink); margin: -2px 2px; }
+.lane.drop-on { box-shadow: inset 0 0 0 2px var(--ink); }
+.chip.drop-on { border-color: var(--ink); box-shadow: 0 0 0 2px var(--ink); }
+body.dragging, body.dragging * { cursor: grabbing !important; }
+.toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 40; background: var(--fg); color: var(--bg); border-radius: 8px; padding: 9px 14px; font-size: .88rem; font-weight: 600; max-width: calc(100% - 32px); }
+
+.status { padding: 12px 14px; border-radius: 8px; background: var(--surface); border: 1px solid var(--line); color: var(--muted); }
+.foot { font-size: .82rem; color: var(--muted); max-width: 92ch; }
+
+/* side sheet */
+.shade { position: fixed; inset: 0; background: var(--shade); z-index: 20; }
+.sheet { position: fixed; top: 0; right: 0; bottom: 0; width: min(600px, 100%); background: var(--surface); z-index: 21; overflow-y: auto; padding: calc(16px + env(safe-area-inset-top, 0px)) max(20px, env(safe-area-inset-right, 0px)) calc(28px + env(safe-area-inset-bottom, 0px)) 20px; display: grid; gap: 18px; align-content: start; border-left: 1px solid var(--line); }
+.sheet-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.x { border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 4px 12px; cursor: pointer; font-weight: 700; }
+.sheet h2 { font-size: 1.35rem; line-height: 1.2; }
+.sec { display: grid; gap: 7px; min-width: 0; }
+.sec-t { font: 600 .72rem var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; }
+.sec p { max-width: 68ch; }
+ul.work { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+ul.work label { display: grid; grid-template-columns: 1.5em 1fr; gap: 6px; align-items: start; padding: 4px 0; cursor: pointer; }
+ul.work input { margin-top: .3em; accent-color: var(--ink); }
+ul.work .done span { color: var(--muted); text-decoration: line-through; }
+fieldset.callbox { border: 1px solid var(--line); border-radius: 8px; margin: 0; padding: 10px 14px 14px; display: grid; gap: 4px; background: var(--bg); min-width: 0; }
+fieldset.callbox legend { font: 600 .72rem var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--call); padding: 0 6px; }
+label.opt { display: grid; grid-template-columns: 1.5em 1fr; gap: 6px; align-items: start; cursor: pointer; padding: 6px 0; }
+label.opt input { margin-top: .3em; accent-color: var(--call); }
+label.opt b { font-weight: 700; }
+label.opt .why { display: block; font-size: .86rem; color: var(--muted); }
+.badge { font: 600 .6rem/1 var(--mono); letter-spacing: .05em; text-transform: uppercase; color: var(--ink); border: 1px solid var(--ink); border-radius: 4px; padding: 2px 5px; margin-left: 6px; vertical-align: 2px; }
+textarea { width: 100%; min-height: 5em; font-size: .92rem; line-height: 1.45; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; resize: vertical; }
+input.txt, select.txt { width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; font-size: .92rem; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.btn { border: 1px solid var(--ink); background: var(--ink); color: var(--surface); border-radius: 6px; padding: 7px 13px; font-weight: 700; cursor: pointer; }
+.btn.ghost { background: transparent; color: var(--ink); }
+.btn.callbtn { background: var(--call); border-color: var(--call); }
+.btn[disabled] { opacity: .5; cursor: default; }
+.saved { font-size: .84rem; color: var(--ok); font-weight: 700; }
+.err { font-size: .84rem; color: var(--call); font-weight: 700; }
+.verdict { font-size: .9rem; padding: 8px 10px; border-radius: 6px; background: var(--okbg); color: var(--ok); }
+.verdict.wait { background: var(--callbg); color: var(--call); }
+ol.hist { margin: 0; padding: 0 0 0 12px; list-style: none; display: grid; gap: 7px; border-left: 2px solid var(--line); }
+ol.hist li { font-size: .86rem; }
+ol.hist time { font: 500 .74rem var(--mono); color: var(--muted); display: block; }
+
+@media (max-width: 1080px) { .board { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 680px) {
+  .tabs { display: flex; }
+  .board { grid-template-columns: minmax(0, 1fr); }
+  .lane[data-hide="1"] { display: none; }
+  .checked { text-align: left; }
+}
+/* Asset manager (optional): a second view of the board, on when meta/assets says so. Every planned asset is a tile
+   grouped by area, made or not; a tile opens a side sheet with its versions, its tickets and a request box for the dev team. */
+:root { --plum: #6E4A8E; --plumbg: #EEE6F5; --kraft: #8A5A2B; --kraftbg: #F3E9DC; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --plum: #C59BE0; --plumbg: #2A1F31; --kraft: #D9A56E; --kraftbg: #2E2418; } }
+:root[data-theme="dark"] { --plum: #C59BE0; --plumbg: #2A1F31; --kraft: #D9A56E; --kraftbg: #2E2418; }
+.views { display: flex; gap: 4px; border-bottom: 2px solid var(--line); overflow-x: auto; scrollbar-width: none; min-width: 0; }
+.views::-webkit-scrollbar { display: none; }
+.view { flex: none; white-space: nowrap; border: 0; background: none; padding: 8px 14px; font: 700 1rem var(--display); color: var(--muted); cursor: pointer; border-bottom: 3px solid transparent; margin-bottom: -2px; }
+.view[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--ink); }
+.view .n { font: 600 .74rem var(--mono); color: var(--muted); margin-left: 5px; }
+body.view-assets #summary, body.view-assets .wrap > .tools, body.view-assets #status, body.view-assets #board, body.view-assets .wrap > .foot { display: none !important; }
+body:not(.view-assets) #assets-view { display: none !important; }
+#assets-view { display: grid; gap: 14px; min-width: 0; }
+.a-meter { display: flex; height: 8px; border-radius: 99px; overflow: hidden; background: var(--lane); max-width: 560px; }
+.a-meter span { display: block; }
+.summary .gap b { color: var(--call); }
+.a-area { display: grid; gap: 12px; min-width: 0; }
+.a-area > summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; border-top: 3px solid var(--line); padding-top: 10px; }
+.a-area > summary::-webkit-details-marker { display: none; }
+.a-area > summary h2::before { content: "▸ "; color: var(--muted); font-size: .85em; }
+.a-area[open] > summary h2::before { content: "▾ "; }
+.a-area > summary .n { font: 600 .8rem var(--mono); color: var(--muted); text-align: right; }
+.a-group { display: grid; gap: 8px; min-width: 0; margin-top: 12px; }
+.a-area[open] { padding-bottom: 6px; }
+.a-group h3 { font: 600 .76rem var(--mono); letter-spacing: .04em; color: var(--muted); }
+.a-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 9px; }
+.tile { text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 7px 7px 9px; display: grid; gap: 6px; cursor: pointer; min-width: 0; align-content: start; }
+.tile:hover { border-color: var(--ink); }
+.tile.notmade { background: transparent; border-style: dashed; }
+.thumb { aspect-ratio: 4 / 3; max-width: 100%; border-radius: 6px; display: grid; place-items: center; overflow: hidden; }
+.thumb svg { width: 50%; height: 50%; }
+.thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.thumb.none { background: repeating-linear-gradient(135deg, var(--lane) 0 8px, transparent 8px 16px); color: var(--muted); font: 600 .7rem var(--mono); }
+.tile .nm { font: 600 .9rem/1.25 var(--display); overflow-wrap: anywhere; }
+.tile .sub { display: flex; justify-content: space-between; gap: 6px; font: 600 .68rem var(--mono); color: var(--muted); }
+.tag.s-made { background: var(--okbg); color: var(--ok); }
+.tag.s-pass { background: var(--inkbg); color: var(--ink); }
+.tag.s-placeholder { background: var(--warnbg); color: var(--warn); }
+.tag.s-notmade { background: var(--callbg); color: var(--call); }
+.tag.ask { background: var(--callbg); color: var(--call); }
+.a-hero { height: 200px; max-width: 100%; border-radius: 8px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.a-hero svg { width: 96px; height: 96px; }
+.a-hero img { width: 100%; height: 100%; object-fit: contain; }
+.facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; font-size: .88rem; margin: 0; }
+.facts dt { color: var(--muted); font: 600 .74rem var(--mono); padding-top: 2px; }
+.facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.facts code { font: 500 .8rem var(--mono); }
+.segs { display: flex; flex-wrap: wrap; gap: 6px; }
+.seg { border: 1px solid var(--line); background: var(--surface); border-radius: 99px; padding: 5px 11px; font: 600 .8rem var(--body); cursor: pointer; }
+.seg[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+ol.vers { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+ol.vers li { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; background: var(--bg); }
+ol.vers .vn { font: 600 .8rem var(--mono); color: var(--ink); }
+ol.vers .vp { grid-column: 1 / -1; }
+ol.vers .vp img { max-width: 100%; border-radius: 6px; }
+ol.vers .vm { display: block; font-size: .78rem; color: var(--muted); }
+.linked { display: grid; gap: 6px; }
+.linked button { display: flex; gap: 8px; align-items: center; text-align: left; background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; cursor: pointer; }
+.linked .code { white-space: nowrap; }
+.ask-box { border: 1px solid var(--line); border-left: 4px solid var(--ink); border-radius: 8px; background: var(--bg); padding: 10px 14px 14px; display: grid; gap: 8px; }
+.ask-box b { font: 700 .98rem var(--display); }
+.reqs { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.reqs li { font-size: .86rem; border-left: 3px solid var(--call); padding: 2px 0 2px 10px; }
+.reqs li.done { border-left-color: var(--ok); color: var(--muted); }
+.reqs time { font: 500 .72rem var(--mono); color: var(--muted); display: block; }
+.minis { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+.mini { width: 24px; height: 18px; border-radius: 4px; display: grid; place-items: center; overflow: hidden; flex: none; }
+.mini svg { width: 72%; height: 72%; }
+.mini img { width: 100%; height: 100%; object-fit: cover; }
+.minis .mn { font: 600 .68rem var(--mono); color: var(--muted); margin-left: 2px; }
+.addv { display: grid; gap: 6px; }
+.addv .row > * { flex: 1 1 140px; }
+.muted-note { font-size: .84rem; color: var(--muted); }
+@media (max-width: 420px) { .a-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* Scoring (optional): a third view, on when meta/scoring says so. One row per metric, grouped (by default Game, then
+   Launch quality). Each scorer, an agent or a person, writes its own score out of 10 with a note, the biggest gap, the
+   next step and its evidence; a row shows the mean, and the header the weighted mean. */
+body.view-scoring #summary, body.view-scoring .wrap > .tools, body.view-scoring #status, body.view-scoring #board, body.view-scoring .wrap > .foot { display: none !important; }
+body:not(.view-scoring) #scoring-view { display: none !important; }
+#scoring-view { display: grid; gap: 16px; min-width: 0; }
+.sc-total { display: flex; flex-wrap: wrap; gap: 10px 26px; align-items: baseline; }
+.sc-big { font: 700 2.4rem/1 var(--display); color: var(--fg); font-variant-numeric: tabular-nums; }
+.sc-big small { font: 600 .9rem var(--mono); color: var(--muted); margin-left: 6px; }
+.sc-who { font: 600 .8rem var(--mono); color: var(--muted); }
+.sc-who b { font: 700 1.05rem var(--display); color: var(--fg); margin-right: 4px; }
+.sc-group { display: grid; gap: 8px; min-width: 0; }
+.sc-group > h2 { border-top: 3px solid var(--line); padding-top: 10px; display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.sc-group > h2 .n { font: 600 .8rem var(--mono); color: var(--muted); }
+.sc-row { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
+.sc-row[open] { border-color: var(--ink); }
+.sc-row > summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(90px, 1fr) auto; gap: 6px 14px; align-items: center; padding: 10px 12px; }
+.sc-row > summary::-webkit-details-marker { display: none; }
+.sc-name { font: 600 .98rem var(--display); min-width: 0; overflow-wrap: anywhere; }
+.sc-name .w { font: 600 .66rem var(--mono); color: var(--muted); margin-left: 6px; letter-spacing: .04em; }
+.sc-what { display: block; font: 400 .8rem var(--body); color: var(--muted); }
+.sc-bar { height: 10px; border-radius: 99px; background: var(--lane); overflow: hidden; }
+.sc-bar i { display: block; height: 100%; border-radius: 99px; }
+.sc-num { font: 700 1.15rem var(--display); min-width: 3.2em; text-align: right; font-variant-numeric: tabular-nums; }
+.sc-num.none { color: var(--muted); font: 600 .74rem var(--mono); }
+.sc-body { padding: 0 12px 12px; display: grid; gap: 12px; }
+.sc-by { display: grid; gap: 4px; border-left: 3px solid var(--line); padding-left: 10px; font-size: .9rem; }
+.sc-by > b { font: 600 .72rem var(--mono); letter-spacing: .05em; text-transform: uppercase; color: var(--ink); }
+.sc-by .gap::before { content: "Biggest gap: "; font-weight: 700; color: var(--call); }
+.sc-by .rec::before { content: "Next: "; font-weight: 700; }
+.sc-anch { font-size: .8rem; color: var(--muted); overflow-wrap: anywhere; }
+.sc-mine { display: grid; gap: 6px; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--bg); }
+.sc-mine .row > select { flex: 0 0 auto; width: auto; }
+.sc-mine .row > input { flex: 1 1 180px; }
+.sc-procs { display: grid; gap: 12px; }
+.sc-proc { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--ink); border-radius: 8px; padding: 12px 14px; display: grid; gap: 8px; min-width: 0; }
+.sc-proc ol, .sc-proc ul { margin: 0; padding-left: 1.2em; display: grid; gap: 4px; }
+.sc-proc p { max-width: 80ch; }
+@media (max-width: 640px) { .sc-row > summary { grid-template-columns: minmax(0, 1fr) auto; } .sc-row > summary .sc-bar { grid-column: 1 / -1; grid-row: 2; } }
+/* Priority and owner on every card, and three more views: Priorities (always on), Skills and Telemetry (each on when
+   its meta doc says so). Any view other than Tickets hides the lanes and their tools. */
+body.not-tickets #summary, body.not-tickets .wrap > .tools, body.not-tickets #status, body.not-tickets #board, body.not-tickets .wrap > .foot { display: none !important; }
+body:not(.view-priorities) #prio-view, body:not(.view-skills) #skills-view, body:not(.view-telemetry) #tele-view { display: none !important; }
+#prio-view, #skills-view, #tele-view { display: grid; gap: 14px; min-width: 0; }
+.cwrap { position: relative; min-width: 0; }
+.cwrap.has-q .card { padding-bottom: 46px; }
+.quick { position: absolute; left: 11px; right: 11px; bottom: 10px; display: flex; gap: 6px; min-width: 0; }
+.qsel { min-width: 0; max-width: 100%; border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 5px; padding: 3px 6px; font: 600 .74rem var(--mono); cursor: pointer; }
+.quick .qsel { flex: 0 0 auto; }
+.quick .qsel.owner { flex: 1 1 auto; }
+.qsel.p-P0 { background: var(--callbg); color: var(--call); border-color: var(--call); }
+.qsel.p-P1 { background: var(--warnbg); color: var(--warn); border-color: var(--warn); }
+.qsel.p-P2 { background: var(--inkbg); color: var(--ink); border-color: var(--ink); }
+.qsel.p-P3 { background: var(--lane); color: var(--muted); }
+.qsel.unset { color: var(--muted); border-style: dashed; }
+.qsel[disabled] { cursor: default; opacity: .75; }
+.quickrow { display: flex; flex-wrap: wrap; gap: 10px; }
+.quickrow label { display: grid; gap: 4px; font: 600 .68rem var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.quickrow .qsel, .pctl .qsel { font-size: .82rem; padding: 6px 8px; }
+.pr-load { display: flex; flex-wrap: wrap; gap: 8px; }
+.pr-owner { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 7px 12px; font: 600 .8rem var(--mono); color: var(--muted); }
+.pr-owner b { font: 700 1.05rem var(--display); color: var(--fg); margin-right: 6px; font-variant-numeric: tabular-nums; }
+.pr-bucket { display: grid; gap: 6px; min-width: 0; }
+.pr-bucket > h2 { border-top: 3px solid var(--line); padding-top: 10px; display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.pr-bucket > h2 .n { font: 600 .8rem var(--mono); color: var(--muted); }
+.pr-bucket.b-P0 > h2 { border-top-color: var(--call); }
+.pr-bucket.b-P1 > h2 { border-top-color: var(--warn); }
+.pr-bucket.b-P2 > h2 { border-top-color: var(--ink); }
+.prow { display: grid; grid-template-columns: 2em minmax(0, 1fr) auto; gap: 6px 10px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; min-width: 0; }
+.prow .rank { font: 600 .8rem var(--mono); color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+.plink { text-align: left; background: none; border: 0; padding: 2px 0; cursor: pointer; min-width: 0; display: grid; gap: 4px; color: var(--fg); }
+.plink:hover .t { text-decoration: underline; }
+.plink .t { font-weight: 600; overflow-wrap: anywhere; }
+.pctl { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; min-width: 0; }
+.updn { display: flex; gap: 3px; }
+.updn button { border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 5px; width: 32px; height: 32px; cursor: pointer; font-weight: 700; }
+.updn button[disabled] { opacity: .35; cursor: default; }
+@media (max-width: 760px) { .prow { grid-template-columns: minmax(0, 1fr); } .prow .rank { display: none; } .pctl { justify-content: flex-start; } }
+.v-note { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--warn); border-radius: 8px; padding: 10px 14px; font-size: .88rem; max-width: 96ch; display: grid; gap: 4px; }
+.v-note b { font-weight: 700; }
+.sk-group { border-top: 3px solid var(--line); padding-top: 10px; min-width: 0; }
+.sk-group > summary { list-style: none; cursor: pointer; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: center; }
+.sk-group > summary::-webkit-details-marker { display: none; }
+.sk-group > summary h2::before { content: "▸ "; color: var(--muted); font-size: .85em; }
+.sk-group[open] > summary h2::before { content: "▾ "; }
+.sk-group > summary .n { font: 600 .8rem var(--mono); color: var(--muted); }
+.sk-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 8px; margin-top: 10px; }
+.sk-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; min-width: 0; }
+.sk-row.off { background: transparent; border-style: dashed; }
+.sk-row.off .sk-name { color: var(--muted); }
+.sk-name { font: 600 .86rem var(--mono); overflow-wrap: anywhere; }
+.sk-desc { font-size: .8rem; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.sk-why { font-size: .8rem; }
+.sw { width: 42px; height: 24px; border-radius: 99px; border: 1px solid var(--line); background: var(--lane); position: relative; cursor: pointer; flex: none; padding: 0; margin-top: 1px; }
+.sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: var(--surface); box-shadow: 0 1px 2px rgba(0, 0, 0, .3); transition: transform .15s; }
+.sw[aria-checked="true"] { background: var(--ok); border-color: var(--ok); }
+.sw[aria-checked="true"]::after { transform: translateX(18px); }
+.sw[disabled] { opacity: .5; cursor: default; }
+.tl-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(180px, 100%), 1fr)); gap: 8px; }
+.tl-tile { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: grid; gap: 3px; min-width: 0; align-content: start; }
+.tl-tile span { font: 600 .68rem var(--mono); color: var(--muted); letter-spacing: .05em; text-transform: uppercase; }
+.tl-tile b { font: 700 1.5rem/1.1 var(--display); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.tl-tile small { font-size: .78rem; color: var(--muted); }
+.tl-tile.warn b { color: var(--warn); }
+.tl-tile.bad b { color: var(--call); }
+.tl-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.tl-table { width: 100%; border-collapse: collapse; font-size: .86rem; }
+.tl-table th, .tl-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tl-table tr:last-child td { border-bottom: 0; }
+.tl-table th { font: 600 .66rem var(--mono); letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.tl-table .num { text-align: right; }
+.tl-bar { width: 80px; height: 8px; background: var(--lane); border-radius: 99px; overflow: hidden; display: inline-block; vertical-align: middle; margin-right: 6px; }
+.tl-bar i { display: block; height: 100%; background: var(--ink); }
+.tl-bar.hot i { background: var(--warn); }
+.tl-bar.full i { background: var(--call); }
+.tl-hist { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: .84rem; }
+.tl-hist time { font: 500 .74rem var(--mono); color: var(--muted); margin-right: 8px; }
+/* Operator controls: stop-all and budget in the header, a halt banner, the Inbox view and resume notes. */
+.head-r { display: grid; gap: 8px; justify-items: end; }
+.ctl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; font: 600 .8rem var(--mono); color: var(--muted); }
+.ctl .budget b { color: var(--fg); }
+.ctl .budget.over b { color: var(--call); }
+.btn.stop { background: var(--call); border-color: var(--call); }
+.btn.go { background: var(--ok); border-color: var(--ok); }
+.halt { border-radius: 8px; padding: 10px 14px; background: var(--callbg); color: var(--call); border: 1px solid var(--call); font-weight: 600; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+.halt span { font-weight: 400; color: var(--fg); }
+body:not(.view-inbox) #inbox-view { display: none !important; }
+#inbox-view { display: grid; gap: 12px; min-width: 0; }
+.ib-item { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 8px; padding: 10px 14px; display: grid; gap: 8px; min-width: 0; }
+.ib-item.b3 { border-left-color: var(--call); }
+.ib-item.b2 { border-left-color: var(--warn); }
+.ib-item.b1 { border-left-color: var(--ink); }
+.ib-item.done { opacity: .7; border-left-color: var(--ok); }
+.ib-top { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; }
+.ib-top h3 { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
+.ib-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 8px; }
+.ib-side { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; background: var(--bg); font-size: .88rem; display: grid; gap: 4px; }
+.ib-side b { font: 600 .72rem var(--mono); letter-spacing: .05em; text-transform: uppercase; color: var(--ink); }
+.ib-detail { font-size: .9rem; max-width: 80ch; overflow-wrap: anywhere; }
+.ib-ev { font-size: .8rem; color: var(--muted); overflow-wrap: anywhere; }
+.ib-act { display: grid; gap: 6px; }
+.ib-act textarea { min-height: 3em; }
+.tag.k-conflict { background: var(--plumbg); color: var(--plum); }
+.tag.k-check { background: var(--callbg); color: var(--call); }
+.tag.k-handoff { background: var(--callbg); color: var(--call); }
+.tag.k-confidence { background: var(--warnbg); color: var(--warn); }
+.tag.k-call { background: var(--callbg); color: var(--call); }
+.tag.resume { background: var(--okbg); color: var(--ok); }
+.resume-note { border: 1px solid var(--line); border-left: 4px solid var(--ok); border-radius: 8px; background: var(--bg); padding: 8px 12px; font-size: .9rem; display: grid; gap: 4px; }
+.resume-note time { font: 500 .74rem var(--mono); color: var(--muted); }
+@media (max-width: 680px) { .head-r { justify-items: start; } .ctl { justify-content: flex-start; } }
+</style>
+
+<div class="wrap">
+  <header class="head">
+    <div>
+      <div class="eyebrow" id="project">{{PROJECT}}</div>
+      <h1>Dev Board</h1>
+    </div>
+    <div class="head-r">
+      <p class="checked" id="checked" aria-live="polite"></p>
+      <div class="ctl" id="ctl" hidden></div>
+    </div>
+  </header>
+  <div class="halt" id="halt" role="status" hidden></div>
+
+  <nav class="views" id="views" role="tablist" aria-label="Board view">
+    <button class="view" type="button" role="tab" id="v-tickets" data-view="tickets" aria-selected="true">Tickets</button>
+    <button class="view" type="button" role="tab" id="v-inbox" data-view="inbox" aria-selected="false">Inbox</button>
+    <button class="view" type="button" role="tab" id="v-priorities" data-view="priorities" aria-selected="false">Priorities</button>
+    <button class="view" type="button" role="tab" id="v-assets" data-view="assets" aria-selected="false" hidden>Assets</button>
+    <button class="view" type="button" role="tab" id="v-scoring" data-view="scoring" aria-selected="false" hidden>Scoring</button>
+    <button class="view" type="button" role="tab" id="v-skills" data-view="skills" aria-selected="false" hidden>Skills</button>
+    <button class="view" type="button" role="tab" id="v-telemetry" data-view="telemetry" aria-selected="false" hidden>Telemetry</button>
+  </nav>
+
+  <div class="summary" id="summary" aria-live="polite"></div>
+
+  <div class="tools">
+    <div class="tabs" id="tabs" role="group" aria-label="Show lane">
+      <button class="chip" data-tab="backlog" id="tab-backlog" aria-pressed="true">Backlog</button>
+      <button class="chip" data-tab="ondeck" id="tab-ondeck" aria-pressed="false">On deck</button>
+      <button class="chip" data-tab="progress" id="tab-progress" aria-pressed="false">In progress</button>
+      <button class="chip" data-tab="released" id="tab-released" aria-pressed="false">Released</button>
+    </div>
+    <button class="chip callchip" id="needs-only" aria-pressed="false">Needs your call</button>
+    <select class="qsel owner" id="owner-f" aria-label="Filter by owner"><option value="">Any owner</option></select>
+    <div class="row" id="areas" role="group" aria-label="Filter by area"></div>
+    <input class="search" id="q" type="search" placeholder="Search tickets" aria-label="Search tickets">
+    <span class="spacer"></span>
+    <button class="btn ghost" id="add" type="button">New ticket</button>
+  </div>
+
+  <div class="status" id="status">Loading the board…</div>
+
+  <div class="board" id="board" hidden>
+    <section class="lane" id="lane-backlog" data-lane="backlog">
+      <div class="lane-head"><h2>Backlog</h2><span class="n" id="n-backlog"></span></div>
+      <p class="lane-note">Agreed work, in build order.</p>
+      <div class="lane-list" id="list-backlog"></div>
+    </section>
+    <section class="lane" id="lane-ondeck" data-lane="ondeck" data-hide="1">
+      <div class="lane-head"><h2>On deck</h2><span class="n" id="n-ondeck"></span></div>
+      <p class="lane-note">Next up. Calls here gate the work behind them.</p>
+      <div class="lane-list" id="list-ondeck"></div>
+    </section>
+    <section class="lane" id="lane-progress" data-lane="progress" data-hide="1">
+      <div class="lane-head"><h2>In progress</h2><span class="n" id="n-progress"></span></div>
+      <p class="lane-note">Being built or checked right now.</p>
+      <div class="lane-list" id="list-progress"></div>
+    </section>
+    <section class="lane" id="lane-released" data-lane="released" data-hide="1">
+      <div class="lane-head"><h2>Released</h2><span class="n" id="n-released"></span></div>
+      <p class="lane-note">Merged or decided, newest first.</p>
+      <div class="lane-list" id="list-released"></div>
+    </section>
+  </div>
+
+  <section id="assets-view" aria-labelledby="v-assets">
+    <div class="summary" id="a-sum" aria-live="polite"></div>
+    <div class="a-meter" id="a-meter" aria-hidden="true"></div>
+    <div class="tools">
+      <div class="row" id="a-areas" role="group" aria-label="Filter by area"></div>
+      <input class="search" id="a-q" type="search" placeholder="Search assets" aria-label="Search assets">
+    </div>
+    <div class="row" id="a-states" role="group" aria-label="Filter by status"></div>
+    <div id="a-list"><p class="status">Loading the assets…</p></div>
+  </section>
+
+  <section id="scoring-view" aria-labelledby="v-scoring">
+    <p class="foot" style="margin:0">How good the project is today, area by area. Each scorer, agent or person, gives its own score out of 10 with the reason, the biggest gap and the next step. Open a row to read them, add your own score, or turn a gap into a ticket.</p>
+    <div class="sc-total" id="sc-total" aria-live="polite"></div>
+    <div class="row" id="sc-sort" role="group" aria-label="Order">
+      <button class="chip" type="button" data-scsort="group" aria-pressed="true">By group</button>
+      <button class="chip" type="button" data-scsort="gap" aria-pressed="false">Biggest gaps first</button>
+    </div>
+    <div id="sc-list"><p class="status">Loading the scores…</p></div>
+    <div id="sc-proc" class="sc-procs"></div>
+  </section>
+
+  <section id="inbox-view" aria-labelledby="v-inbox">
+    <p class="foot" style="margin:0">Everything waiting on you, most blocking first: models that disagree, checks that failed, calls the tool was not sure of, and tickets that need your call. Answer here; agents read the answers at their next board check.</p>
+    <div class="row" id="ib-show" role="group" aria-label="Show">
+      <button class="chip" type="button" data-ibshow="open" aria-pressed="true">Open</button>
+      <button class="chip" type="button" data-ibshow="done" aria-pressed="false">Answered</button>
+    </div>
+    <div id="ib-list"><p class="status">Loading the inbox…</p></div>
+  </section>
+
+  <section id="prio-view" aria-labelledby="v-priorities">
+    <p class="foot" style="margin:0">Every open ticket by priority, then rank. Change a priority or an owner right in the row, and use the arrows to rank within a priority. Agents work P0 first, top down, and take only tickets assigned to them or left unassigned.</p>
+    <div class="pr-load" id="prio-load" aria-label="Open tickets by owner"></div>
+    <div id="prio-list"><p class="status">Loading the priorities…</p></div>
+  </section>
+
+  <section id="skills-view" aria-labelledby="v-skills">
+    <div class="v-note" id="sk-note"></div>
+    <div class="summary" id="sk-sum" aria-live="polite"></div>
+    <div class="tools">
+      <div class="row" id="sk-show" role="group" aria-label="Show">
+        <button class="chip" type="button" data-skshow="all" aria-pressed="true">All</button>
+        <button class="chip" type="button" data-skshow="on" aria-pressed="false">In play</button>
+        <button class="chip" type="button" data-skshow="off" aria-pressed="false">Off here</button>
+      </div>
+      <input class="search" id="sk-q" type="search" placeholder="Search skills" aria-label="Search skills">
+    </div>
+    <div id="sk-list"><p class="status">Loading the skills…</p></div>
+  </section>
+
+  <section id="tele-view" aria-labelledby="v-telemetry">
+    <div class="v-note" id="tl-note"></div>
+    <div class="row"><button class="btn" type="button" id="tl-live" hidden>Refresh live</button><span id="tl-msg" aria-live="polite"></span></div>
+    <div class="tl-tiles" id="tl-tiles" aria-live="polite"></div>
+    <div class="tl-wrap"><table class="tl-table" id="tl-table"><thead><tr><th>Session</th><th>Model</th><th class="num">Cost</th><th class="num">Output</th><th class="num">Input</th><th class="num">Cache read</th><th class="num">Cache write</th><th>Context in use</th><th>Snapshot</th></tr></thead><tbody id="tl-rows"><tr><td colspan="9">Loading…</td></tr></tbody></table></div>
+    <div class="sec"><div class="sec-t">Recent snapshots</div><ol class="tl-hist" id="tl-hist"></ol></div>
+  </section>
+
+  <p class="foot">Every ticket holds the problem, the solution, the work, a recommended action and its alternates. Set a card's priority and owner right on the card, or rank everything on the Priorities tab. Pick one, or write your own direction, and save. Drag a card to move it to another lane or to change its place in the build order; on a phone, hold the card first, and drop it on a lane's tab to move it there. The board is checked and updated before and after every piece of dev work, so the time at the top says how current it is. A ticket in progress with no activity for 30 minutes (or the board's <code>stale_minutes</code>) shows "No news". Cards also flag a release with no proof or with open work, and work that looks finished but is still in progress. These flags come from the data and never block anything.</p>
+</div>
+
+<div class="shade" id="shade" hidden></div>
+<p class="toast" id="toast" role="status" hidden></p>
+<aside class="sheet" id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="s-title"></aside>
+<div class="shade" id="ashade" hidden></div>
+<aside class="sheet" id="asheet" hidden role="dialog" aria-modal="true" aria-labelledby="a-title"></aside>
+
+<script>
+// Views. Tickets and Priorities always show; Assets, Scoring, Skills and Telemetry each show once their meta doc
+// (meta/assets, meta/scoring, meta/skills, meta/telemetry) has enabled: true. #<view> in the address opens one directly.
+window.boardView = (() => {
+  const $ = (id) => document.getElementById(id);
+  const VIEWS = ['tickets', 'inbox', 'priorities', 'assets', 'scoring', 'skills', 'telemetry'];
+  const on = { tickets: true, inbox: true, priorities: true, assets: false, scoring: false, skills: false, telemetry: false };
+  const added = new Set();
+  let cur = 'tickets';
+  const fromHash = () => { const h = location.hash.slice(1); return VIEWS.includes(h) ? h : 'tickets'; };
+  const set = (v, fromAddress) => {
+    if (!on[v]) v = 'tickets';
+    cur = v;
+    for (const k of VIEWS) {
+      document.body.classList.toggle('view-' + k, k === v);
+      $('v-' + k).setAttribute('aria-selected', String(k === v));
+      if (added.has(k)) { const sec = $(k + '-view'); if (sec) sec.hidden = k !== v; }
+    }
+    document.body.classList.toggle('not-tickets', v !== 'tickets');
+    if (!fromAddress) { try { history.replaceState(null, '', v === 'tickets' ? location.pathname + location.search : '#' + v); } catch { /* framed */ } }
+  };
+  const enable = (name, val) => {
+    if (!VIEWS.includes(name)) return;
+    on[name] = !!val;
+    $('v-' + name).hidden = !on[name];
+    if (!on[name] && cur === name) set('tickets');
+    else if (on[name] && fromHash() === name && cur !== name) set(name, true);
+  };
+  // Add-on views: register(name, label) adds a tab (hidden until enable(name, true)). The add-on keeps its content in
+  // a direct child of .wrap with id "<name>-view"; the board shows it only while its tab is selected.
+  const register = (name, label) => {
+    if (!/^[a-z][a-z0-9-]*$/.test(name) || VIEWS.includes(name)) return false;
+    VIEWS.push(name); on[name] = false; added.add(name);
+    const b = document.createElement('button');
+    b.className = 'view'; b.type = 'button'; b.setAttribute('role', 'tab'); b.id = 'v-' + name; b.dataset.view = name;
+    b.setAttribute('aria-selected', 'false'); b.hidden = true; b.textContent = label || name;
+    $('views').append(b);
+    const sec = $(name + '-view'); if (sec) sec.hidden = cur !== name;
+    return true;
+  };
+  addEventListener('hashchange', () => set(fromHash(), true));
+  document.addEventListener('click', (e) => { const b = e.target.closest('.view[data-view]'); if (b) set(b.dataset.view); });
+  if (fromHash() === 'priorities' || fromHash() === 'inbox') set(fromHash(), true);
+  return { set, enable, register, current: () => cur, views: () => [...VIEWS] };
+})();
+</script>
+
+<script>
+(() => {
+  const LANES = ['backlog', 'ondeck', 'progress', 'released'];
+  const LANE_NAME = { backlog: 'Backlog', ondeck: 'On deck', progress: 'In progress', released: 'Released' };
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  let db = null, user = null, myId = null, names = {}, tickets = [], meta = null;
+  let area = 'All', needsOnly = false, query = '', openId = null, canWrite = true, ownerF = '';
+  // meta/board can set `project` (shown above the title) and `prefix` (ticket codes, e.g. AB-12).
+  let project = '{{PROJECT}}', prefix = '{{PREFIX}}';
+  let saved = [], drag = null, dragged = false;
+
+  const ui = (() => { try { return JSON.parse(localStorage.getItem('board-ui') || '{}'); } catch { return {}; } })();
+  const keepUi = () => { try { localStorage.setItem('board-ui', JSON.stringify({ area, needsOnly, ownerF, tab: ui.tab })); } catch { /* storage off */ } };
+  if (ui.area) area = ui.area;
+  if (ui.needsOnly) needsOnly = true;
+  if (ui.ownerF) ownerF = ui.ownerF;
+
+  const ago = (iso) => {
+    if (!iso) return '';
+    const m = Math.round((Date.now() - Date.parse(iso)) / 60000);
+    if (m < 1) return 'just now';
+    if (m < 60) return m + ' min ago';
+    const h = Math.round(m / 60);
+    if (h < 24) return h + ' h ago';
+    return Math.round(h / 24) + ' d ago';
+  };
+  const when = (iso) => { try { return new Date(iso).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch { return iso; } };
+  const hasCall = (t) => !!(t.rec && t.rec.label);
+  const needsCall = (t) => hasCall(t) && !t.decision && t.lane !== 'released';
+  const work = (t) => Array.isArray(t.work) ? t.work : [];
+  const pickLabel = (t, d) => {
+    if (!d) return '';
+    if (d.pick === 'rec') return t.rec.label;
+    if (d.pick === 'own') return 'Own direction';
+    const i = +String(d.pick).split(':')[1];
+    return ((t.alts || [])[i] || {}).label || 'Alternate';
+  };
+  const who = (h) => h.who === 'dev' ? 'Dev log' : (names[h.uid] || 'You');
+
+  // Priority (P0 to P3) and owner. meta/board.owners lists who can own a ticket: [{key, label}].
+  const PRI = ['P0', 'P1', 'P2', 'P3'];
+  const PRI_NAME = { P0: 'P0 · Now', P1: 'P1 · Next', P2: 'P2 · Later', P3: 'P3 · Maybe' };
+  const owners = () => (meta && Array.isArray(meta.owners) && meta.owners.length ? meta.owners : [{ key: 'you', label: 'You' }, { key: 'dev', label: 'AI agent' }]);
+  const ownerName = (k) => { const o = owners().find((x) => x.key === k); return o ? o.label : (k || 'Unassigned'); };
+  const live = () => !!db && canWrite;
+  const prioSel = (t, big) => `<select class="qsel ${t.priority ? 'p-' + esc(t.priority) : 'unset'}" data-qprio="${esc(t.id)}" aria-label="Priority of ${esc(t.code)}" ${live() ? '' : 'disabled'}><option value="">${big ? 'No priority' : 'P–'}</option>${PRI.map((p) => `<option value="${p}" ${t.priority === p ? 'selected' : ''}>${big ? PRI_NAME[p] : p}</option>`).join('')}</select>`;
+  const ownerSel = (t) => {
+    const os = owners(), extra = t.owner && !os.some((o) => o.key === t.owner) ? [{ key: t.owner, label: t.owner }] : [];
+    return `<select class="qsel owner ${t.owner ? '' : 'unset'}" data-qowner="${esc(t.id)}" aria-label="Owner of ${esc(t.code)}" ${live() ? '' : 'disabled'}><option value="">Unassigned</option>${[...os, ...extra].map((o) => `<option value="${esc(o.key)}" ${t.owner === o.key ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select>`;
+  };
+
+  const visible = (t) => {
+    if (area !== 'All' && t.area !== area) return false;
+    if (ownerF && (ownerF === '-' ? !!t.owner : t.owner !== ownerF)) return false;
+    if (needsOnly && !needsCall(t)) return false;
+    if (query) {
+      const hay = [t.code, t.title, t.area, t.problem, t.solution, ...work(t).map((w) => w.text)].join(' ').toLowerCase();
+      if (!hay.includes(query)) return false;
+    }
+    return true;
+  };
+
+  const card = (t) => {
+    const w = work(t), done = w.filter((x) => x.done).length;
+    const staleMs = (meta && Number.isFinite(+meta.stale_minutes) && +meta.stale_minutes > 0 ? +meta.stale_minutes : 30) * 6e4;
+    const beat = [t.activity_at, t.claim && t.claim.heartbeat_at, t.claim && t.claim.at, t.updated].filter(Boolean).map((x) => Date.parse(x)).filter((x) => !isNaN(x));
+    const stale = t.lane === 'progress' && beat.length && (Date.now() - Math.max(...beat)) > staleMs;
+    const hasProof = Array.isArray(t.proof) ? t.proof.length > 0 : !!(t.proof && (t.proof.url || t.proof.text || t.proof.ref));
+    const flags = [];
+    if (t.lane === 'released' && !hasProof) flags.push(['No proof', 'Released with no link, PR, test or run recorded as proof']);
+    if (t.lane === 'released' && w.length && done < w.length) flags.push(['Open work', `Released with ${w.length - done} work item(s) not ticked`]);
+    if (t.lane === 'progress' && w.length && done === w.length) flags.push(['All done?', 'Every work item is ticked but the ticket is still in progress']);
+    const callTag = !hasCall(t) ? '' : t.decision ? '<span class="tag decided">Decided</span>' : t.lane === 'released' ? '' : '<span class="tag call">Needs your call</span>';
+    const q = t.lane !== 'released';
+    return `<div class="cwrap${q ? ' has-q' : ''}"><button class="card${needsCall(t) ? ' needs' : ''}" type="button" data-id="${esc(t.id)}" id="card-${esc(t.id)}">
+      <h3 class="top"><span class="code">${esc(t.code)}</span>${esc(t.title)}</h3>
+      ${t.problem ? `<p class="sum">${esc(t.problem)}</p>` : ''}
+      ${t.done_test ? `<p class="sum"><b>Done when:</b> ${esc(t.done_test)}</p>` : ''}
+      ${w.length && t.lane !== 'released' ? `<div class="bar" aria-hidden="true"><i style="width:${Math.round(done / w.length * 100)}%"></i></div>` : ''}
+      <div class="meta">
+        ${t.lane === 'released' && t.version ? `<span class="tag ver">${esc(t.version)}</span>` : ''}
+        <span class="tag">${esc(t.area || 'General')}</span>
+        ${callTag}
+        ${stale ? '<span class="tag stale">No news</span>' : ''}
+        ${flags.map(([l, why]) => `<span class="tag stale" title="${esc(why)}">${esc(l)}</span>`).join('')}
+        ${t.resume && t.resume.text && t.lane !== 'released' ? '<span class="tag resume">Resume note</span>' : ''}
+        ${w.length && t.lane !== 'released' ? `<span class="prog">${done}/${w.length}</span>` : ''}
+      </div>
+    </button>${q ? `<div class="quick">${prioSel(t)}${ownerSel(t)}</div>` : ''}</div>`;
+  };
+
+  const renderChecked = () => {
+    const el = $('checked');
+    if (!meta || !meta.checked_at) { el.textContent = ''; return; }
+    const old = (Date.now() - Date.parse(meta.checked_at)) > 3 * 864e5;
+    el.className = 'checked' + (old ? ' old' : '');
+    el.innerHTML = `Board checked <b>${esc(ago(meta.checked_at))}</b>${meta.checked_note ? ': ' + esc(meta.checked_note) : ''}`;
+  };
+
+  const render = () => {
+    const areas = ['All', ...[...new Set(tickets.map((t) => t.area).filter(Boolean))].sort()];
+    if (!areas.includes(area)) area = 'All';
+    $('areas').innerHTML = areas.map((a) => `<button class="chip" type="button" data-area="${esc(a)}" aria-pressed="${a === area}">${esc(a)}</button>`).join('');
+    $('needs-only').setAttribute('aria-pressed', String(needsOnly));
+    if (ownerF && ownerF !== '-' && !owners().some((o) => o.key === ownerF)) ownerF = '';
+    $('owner-f').innerHTML = `<option value="">Any owner</option>${owners().map((o) => `<option value="${esc(o.key)}" ${ownerF === o.key ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}<option value="-" ${ownerF === '-' ? 'selected' : ''}>Unassigned</option>`;
+
+    const by = { backlog: [], ondeck: [], progress: [], released: [] };
+    for (const t of tickets) (by[t.lane] || by.backlog).push(t);
+    const needs = tickets.filter(needsCall).length;
+    $('summary').innerHTML = LANES.map((l) => `<span><b>${by[l].length}</b>${LANE_NAME[l].toLowerCase()}</span>`).join('') + `<span class="needs"><b>${needs}</b>need your call</span>`;
+
+    for (const l of ['backlog', 'ondeck', 'progress']) by[l].sort((a, b) => (a.order ?? 999) - (b.order ?? 999));
+    by.released.sort((a, b) => String(b.released_at || '').localeCompare(String(a.released_at || '')) || (a.order ?? 999) - (b.order ?? 999));
+
+    for (const l of LANES) {
+      const list = by[l].filter(visible);
+      $('n-' + l).textContent = list.length === by[l].length ? String(list.length) : `${list.length} of ${by[l].length}`;
+      $('list-' + l).innerHTML = list.map(card).join('') || `<p class="empty">${by[l].length ? 'Nothing matches the filter.' : l === 'progress' ? 'Nothing is being built right now.' : 'Nothing here yet.'}</p>`;
+    }
+    renderChecked();
+    renderPrio();
+    if (openId && !$('sheet').dataset.dirty) { const t = tickets.find((x) => x.id === openId); if (t) sheet(t); }
+  };
+
+  // Priorities view: open tickets by priority bucket, then rank (prank) within it.
+  const LANE_IX = { progress: 0, ondeck: 1, backlog: 2, released: 3 };
+  const byPrio = (a, b) => (a.prank ?? 999) - (b.prank ?? 999) || (LANE_IX[a.lane] ?? 9) - (LANE_IX[b.lane] ?? 9) || (a.order ?? 999) - (b.order ?? 999);
+  const bucket = (p) => tickets.filter((t) => t.lane !== 'released' && (t.priority || '') === p).sort(byPrio);
+  const prow = (t, i, n) => `<div class="prow" id="prow-${esc(t.id)}"><span class="rank">${i + 1}</span>
+    <button class="plink" type="button" data-popen="${esc(t.id)}"><span class="t"><span class="code">${esc(t.code)}</span> ${esc(t.title)}</span><span class="meta"><span class="tag">${esc(LANE_NAME[t.lane] || t.lane)}</span><span class="tag">${esc(t.area || 'General')}</span>${needsCall(t) ? '<span class="tag call">Needs your call</span>' : ''}</span></button>
+    <span class="pctl">${prioSel(t, true)}${ownerSel(t)}<span class="updn"><button type="button" data-pmove="up" data-pid="${esc(t.id)}" aria-label="Move ${esc(t.code)} up" ${i === 0 || !live() ? 'disabled' : ''}>↑</button><button type="button" data-pmove="down" data-pid="${esc(t.id)}" aria-label="Move ${esc(t.code)} down" ${i === n - 1 || !live() ? 'disabled' : ''}>↓</button></span></span></div>`;
+  function renderPrio() {
+    const open = tickets.filter((t) => t.lane !== 'released');
+    const p0 = open.filter((t) => t.priority === 'P0').length;
+    $('v-priorities').innerHTML = 'Priorities' + (p0 ? `<span class="n">${p0} P0</span>` : '');
+    $('prio-load').innerHTML = [...owners(), { key: '', label: 'Unassigned' }].map((o) => {
+      const mine = open.filter((t) => (t.owner || '') === o.key), hot = mine.filter((t) => t.priority === 'P0' || t.priority === 'P1').length;
+      return `<span class="pr-owner"><b>${mine.length}</b>${esc(o.label)}${hot ? ` · ${hot} at P0–P1` : ''}</span>`;
+    }).join('');
+    $('prio-list').innerHTML = !open.length ? '<p class="status">No open tickets.</p>' : [...PRI, ''].map((p) => {
+      const list = bucket(p);
+      if (!p && !list.length) return '';
+      return `<section class="pr-bucket b-${p || 'none'}"><h2>${p ? esc(PRI_NAME[p]) : 'No priority yet'}<span class="n">${list.length}</span></h2>${list.length ? list.map((t, i) => prow(t, i, list.length)).join('') : '<p class="empty">Nothing at this priority.</p>'}</section>`;
+    }).join('');
+  }
+
+  const failToast = (e) => { if (e && e.code === 'invalid_argument') { canWrite = false; toast('You can read this board but not change it.'); } else toast('Not saved. Try again in a moment.'); };
+  const quickSet = async (id, field, val) => {
+    const t = tickets.find((x) => x.id === id);
+    if (!t || !live() || (t[field] || '') === val) return;
+    const text = field === 'priority' ? 'Priority: ' + (val || 'none') : 'Owner: ' + (val ? ownerName(val) : 'unassigned');
+    const patch = { [field]: val || null, updated: new Date().toISOString(), history: [...(t.history || []), entry(text)] };
+    if (field === 'priority') patch.prank = Math.max(0, ...bucket(val).map((x) => x.prank || 0)) + 1;
+    tickets = tickets.map((x) => x.id === id ? { ...x, ...patch } : x); render();
+    try { await db.collection('tickets').doc(id).update(patch); toast(`${t.code}: ${text}.`); } catch (e) { tickets = saved; render(); failToast(e); }
+  };
+  const pmove = async (id, dir) => {
+    const t = tickets.find((x) => x.id === id);
+    if (!t || !live()) return;
+    const list = bucket(t.priority || ''), i = list.findIndex((x) => x.id === id), j = dir === 'up' ? i - 1 : i + 1;
+    if (i < 0 || j < 0 || j >= list.length) return;
+    [list[i], list[j]] = [list[j], list[i]];
+    const patches = {};
+    list.forEach((x, k) => { if (x.prank !== k + 1) patches[x.id] = { prank: k + 1 }; });
+    tickets = tickets.map((x) => patches[x.id] ? { ...x, ...patches[x.id] } : x); render();
+    const b = document.querySelector(`[data-pmove="${dir}"][data-pid="${CSS.escape(id)}"]`); if (b && !b.disabled) b.focus();
+    try { await Promise.all(Object.keys(patches).map((pid) => db.collection('tickets').doc(pid).update(patches[pid]))); } catch (e) { tickets = saved; render(); failToast(e); }
+  };
+  document.addEventListener('change', (e) => {
+    const p = e.target.closest('[data-qprio]'); if (p) { quickSet(p.dataset.qprio, 'priority', p.value); return; }
+    const o = e.target.closest('[data-qowner]'); if (o) { quickSet(o.dataset.qowner, 'owner', o.value); return; }
+    if (e.target.id === 'owner-f') { ownerF = e.target.value; keepUi(); render(); }
+  });
+
+  const resolveNames = async () => {
+    if (!user || typeof user.profiles !== 'function') return;
+    const ids = [...new Set(tickets.flatMap((t) => (t.history || []).map((h) => h.uid)).filter(Boolean))];
+    if (!ids.length) return;
+    try {
+      const ps = await user.profiles(ids);
+      let changed = false;
+      for (const id of ids) { const n = (ps[id] && ps[id].name) || ''; if (n && names[id] !== n) { names[id] = n; changed = true; } }
+      if (changed && openId && !$('sheet').dataset.dirty) { const t = tickets.find((x) => x.id === openId); if (t) sheet(t); }
+    } catch { /* names stay generic */ }
+  };
+
+  const moves = (t) => {
+    const i = LANES.indexOf(t.lane);
+    const out = [];
+    if (i > 0) out.push([LANES[i - 1], 'Back to ' + LANE_NAME[LANES[i - 1]]]);
+    if (i < LANES.length - 1) out.push([LANES[i + 1], 'Move to ' + LANE_NAME[LANES[i + 1]]]);
+    return out;
+  };
+
+  const sheet = (t) => {
+    openId = t.id;
+    const w = work(t), d = t.decision;
+    const cur = d ? d.pick : 'rec';
+    const opt = (val, label, why, badge) => `<label class="opt"><input type="radio" name="pick" value="${val}" ${cur === val ? 'checked' : ''}><span><b>${esc(label)}</b>${badge || ''}${why ? `<span class="why">${esc(why)}</span>` : ''}</span></label>`;
+    $('sheet').innerHTML = `
+      <div class="sheet-top"><div class="meta"><span class="code">${esc(t.code)}</span><span class="tag">${esc(t.area || 'General')}</span><span class="tag">${esc(LANE_NAME[t.lane] || t.lane)}</span>${t.version ? `<span class="tag ver">${esc(t.version)}</span>` : ''}</div><button class="x" type="button" id="s-close">Close</button></div>
+      <h2 id="s-title">${esc(t.title)}</h2>
+      ${t.lane !== 'released' ? `<div class="quickrow"><label>Priority ${prioSel(t, true)}</label><label>Owner ${ownerSel(t)}</label></div>` : ''}
+      ${t.resume && t.resume.text ? `<div class="sec"><div class="sec-t">Resume note</div><div class="resume-note"><time>${esc(when(t.resume.at))}${t.resume.by ? ' · ' + esc(ownerName(t.resume.by)) : ''}</time><p>${esc(t.resume.text)}</p></div></div>` : ''}
+      <div class="sec"><div class="sec-t">Problem</div><p>${esc(t.problem || 'Not written yet.')}</p></div>
+      <div class="sec"><div class="sec-t">Solution</div><p>${esc(t.solution || 'Not written yet.')}</p></div>
+      <div class="sec"><div class="sec-t"><span>The work</span><span>${w.filter((x) => x.done).length}/${w.length}</span></div>
+        ${w.length ? `<ul class="work">${w.map((x, i) => `<li><label class="${x.done ? 'done' : ''}"><input type="checkbox" data-work="${i}" ${x.done ? 'checked' : ''} ${canWrite ? '' : 'disabled'}><span>${esc(x.text)}</span></label></li>`).join('')}</ul>` : '<p class="empty">No work listed yet.</p>'}
+      </div>
+      ${(t.links || []).length ? `<div class="sec"><div class="sec-t">Links</div><p class="row">${t.links.map((l) => `<a href="${esc(l.url)}">${esc(l.label)}</a>`).join('')}</p></div>` : ''}
+      ${hasCall(t) ? `<form class="sec" id="s-form">
+        ${d ? `<p class="verdict">Decided: ${esc(pickLabel(t, d))}${d.note ? '. ' + esc(d.note) : ''}</p>` : t.lane === 'released' ? '' : '<p class="verdict wait">Waiting on your call. The recommendation stands until you save one.</p>'}
+        <fieldset class="callbox"><legend>Recommended action and alternates</legend>
+          ${opt('rec', t.rec.label, t.rec.why, '<span class="badge">Recommended</span>')}
+          ${(t.alts || []).map((a, i) => opt('alt:' + i, a.label, a.why)).join('')}
+          ${opt('own', 'My own direction', 'Write it below.')}
+          <label class="sec-t" for="s-note" style="margin-top:6px">Your decision or note</label>
+          <textarea id="s-note" placeholder="Write your own direction, or add a note to the option you picked">${esc(d ? d.note || '' : '')}</textarea>
+        </fieldset>
+        <div class="row"><button class="btn callbtn" type="submit" id="s-save" ${canWrite ? '' : 'disabled'}>Save decision</button><span id="s-msg" aria-live="polite"></span></div>
+      </form>` : `<form class="sec" id="s-form"><label class="sec-t" for="s-note">Your note</label>
+        <textarea id="s-note" placeholder="Anything you want done differently on this ticket">${esc(t.note || '')}</textarea>
+        <div class="row"><button class="btn" type="submit" id="s-save" ${canWrite ? '' : 'disabled'}>Save note</button><span id="s-msg" aria-live="polite"></span></div></form>`}
+      <div class="sec"><div class="sec-t">Lane</div>
+        <div class="row">${moves(t).map(([to, label]) => `<button class="btn ghost" type="button" data-move="${to}" ${canWrite ? '' : 'disabled'}>${esc(label)}</button>`).join('')}<span id="s-mmsg" aria-live="polite"></span></div>
+      </div>
+      ${(t.history || []).length ? `<div class="sec"><div class="sec-t">History</div><ol class="hist">${[...t.history].reverse().map((h) => `<li><time>${esc(when(h.at))} · ${esc(who(h))}</time>${esc(h.text)}</li>`).join('')}</ol></div>` : ''}
+      ${t.updated ? `<p class="foot">Updated ${esc(ago(t.updated))}.</p>` : ''}`;
+    $('sheet').hidden = false; $('shade').hidden = false;
+    delete $('sheet').dataset.dirty;
+    $('s-close').addEventListener('click', close);
+    const f = $('s-form');
+    f.addEventListener('input', () => { $('sheet').dataset.dirty = '1'; });
+    f.addEventListener('change', (e) => { if (e.target.value === 'own') $('s-note').focus(); });
+    f.addEventListener('submit', (e) => { e.preventDefault(); save(t); });
+    $('sheet').querySelectorAll('[data-move]').forEach((b) => b.addEventListener('click', () => move(t, b.dataset.move)));
+    $('sheet').querySelectorAll('[data-work]').forEach((b) => b.addEventListener('change', () => toggleWork(t, +b.dataset.work, b.checked)));
+  };
+
+  const close = () => {
+    $('sheet').hidden = true; $('shade').hidden = true;
+    const id = openId; openId = null; delete $('sheet').dataset.dirty;
+    const el = id && $('card-' + id); if (el) el.focus();
+  };
+
+  const entry = (text) => ({ at: new Date().toISOString(), who: 'you', uid: myId || null, text });
+
+  const write = async (id, patch, msgId, okText) => {
+    const msg = $(msgId);
+    if (!db) { if (msg) { msg.className = 'err'; msg.textContent = 'The board is read-only here.'; } return false; }
+    try {
+      await db.collection('tickets').doc(id).update(patch);
+      delete $('sheet').dataset.dirty;
+      if (msg) { msg.className = 'saved'; msg.textContent = okText; }
+      return true;
+    } catch (e) {
+      if (msg) {
+        msg.className = 'err';
+        if (e && e.code === 'invalid_argument') { canWrite = false; msg.textContent = 'You can read this board but not change it.'; }
+        else msg.textContent = 'Not saved. Try again in a moment.';
+      }
+      return false;
+    }
+  };
+
+  const save = (t) => {
+    const f = $('s-form');
+    const note = $('s-note').value.trim();
+    const at = new Date().toISOString();
+    if (!hasCall(t)) {
+      write(t.id, { note, updated: at, history: [...(t.history || []), entry('Note: ' + note)] }, 's-msg', 'Saved.');
+      return;
+    }
+    const pick = (f.querySelector('input[name=pick]:checked') || {}).value || 'rec';
+    if (pick === 'own' && !note) { const m = $('s-msg'); m.className = 'err'; m.textContent = 'Write your direction first.'; return; }
+    const decision = { pick, note, at, uid: myId || null };
+    const label = pickLabel(t, decision);
+    write(t.id, { decision, updated: at, history: [...(t.history || []), entry('Decided: ' + label + (note ? '. ' + note : ''))] }, 's-msg', 'Saved. Work follows this decision.');
+  };
+
+  const move = (t, to) => {
+    const at = new Date().toISOString();
+    const patch = { lane: to, updated: at, history: [...(t.history || []), entry('Moved to ' + LANE_NAME[to])] };
+    if (to === 'released') patch.released_at = at;
+    write(t.id, patch, 's-mmsg', 'Moved to ' + LANE_NAME[to] + '.');
+  };
+
+  const toggleWork = (t, i, done) => {
+    const w = work(t).map((x, j) => j === i ? { ...x, done } : x);
+    write(t.id, { work: w, updated: new Date().toISOString() }, null, '');
+  };
+
+  const addSheet = () => {
+    openId = null;
+    $('sheet').innerHTML = `
+      <div class="sheet-top"><span class="code">New ticket</span><button class="x" type="button" id="s-close">Close</button></div>
+      <h2 id="s-title">New ticket</h2>
+      <form class="sec" id="n-form">
+        <label class="sec-t" for="n-title">Title</label><input class="txt" id="n-title" required placeholder="What needs doing">
+        <label class="sec-t" for="n-problem">Problem</label><textarea id="n-problem" placeholder="What is wrong or missing, and why it matters"></textarea>
+        <label class="sec-t" for="n-solution">Solution, if you have one</label><textarea id="n-solution" placeholder="Leave empty and the recommendation gets written before work starts"></textarea>
+        <label class="sec-t" for="n-lane">Lane</label>
+        <select class="txt" id="n-lane"><option value="backlog">Backlog</option><option value="ondeck">On deck</option></select>
+        <label class="sec-t" for="n-prio">Priority</label>
+        <select class="txt" id="n-prio"><option value="">No priority</option>${PRI.map((p) => `<option value="${p}">${PRI_NAME[p]}</option>`).join('')}</select>
+        <label class="sec-t" for="n-owner">Owner</label>
+        <select class="txt" id="n-owner"><option value="">Unassigned</option>${owners().map((o) => `<option value="${esc(o.key)}">${esc(o.label)}</option>`).join('')}</select>
+        <div class="row"><button class="btn" type="submit" ${canWrite ? '' : 'disabled'}>Add ticket</button><span id="n-msg" aria-live="polite"></span></div>
+      </form>`;
+    $('sheet').hidden = false; $('shade').hidden = false;
+    $('s-close').addEventListener('click', close);
+    $('n-title').focus();
+    $('n-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const msg = $('n-msg');
+      const title = $('n-title').value.trim();
+      if (!title) return;
+      if (!db) { msg.className = 'err'; msg.textContent = 'The board is read-only here.'; return; }
+      const nums = tickets.map((t) => parseInt(String(t.code || '').replace(/\D/g, ''), 10) || 0);
+      const n = Math.max(0, ...nums) + 1;
+      const lane = $('n-lane').value;
+      const at = new Date().toISOString();
+      const order = Math.max(0, ...tickets.filter((t) => t.lane === lane).map((t) => t.order || 0)) + 1;
+      try {
+        await db.collection('tickets').doc(prefix.toLowerCase() + '-' + n).set({
+          code: prefix + '-' + n, title, area: 'New', lane, order, priority: $('n-prio').value || null, owner: $('n-owner').value || null,
+          problem: $('n-problem').value.trim(), solution: $('n-solution').value.trim(),
+          work: [], rec: null, alts: [], decision: null, links: [],
+          updated: at, history: [entry('Ticket added')],
+        });
+        close();
+      } catch (err) {
+        msg.className = 'err';
+        msg.textContent = err && err.code === 'invalid_argument' ? 'You can read this board but not add to it.' : 'Not added. Try again in a moment.';
+      }
+    });
+  };
+
+  document.addEventListener('click', (e) => {
+    if (dragged) { dragged = false; return; }
+    const c = e.target.closest('.card'); if (c) { const t = tickets.find((x) => x.id === c.dataset.id); if (t) sheet(t); return; }
+    const pm = e.target.closest('[data-pmove]'); if (pm) { pmove(pm.dataset.pid, pm.dataset.pmove); return; }
+    const po = e.target.closest('[data-popen]'); if (po) { const t = tickets.find((x) => x.id === po.dataset.popen); if (t) sheet(t); return; }
+    const a = e.target.closest('[data-area]'); if (a) { area = a.dataset.area; keepUi(); render(); return; }
+    const tb = e.target.closest('[data-tab]'); if (tb) { setTab(tb.dataset.tab); return; }
+    if (e.target.id === 'needs-only') { needsOnly = !needsOnly; keepUi(); render(); return; }
+    if (e.target.id === 'add') { addSheet(); return; }
+    if (e.target.id === 'shade') close();
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('sheet').hidden) close(); });
+  $('q').addEventListener('input', (e) => { query = e.target.value.trim().toLowerCase(); render(); });
+
+
+  // Drag and drop. Mouse and pen lift a card once it moves 6px; touch lifts it after a 300ms hold, so a swipe still scrolls.
+  // Dropping on a lane places the card at the line; dropping on a lane tab (phone layout) puts it at the end of that lane.
+  const byOrder = (a, b) => (a.order ?? 999) - (b.order ?? 999);
+  let toastTimer = 0;
+  const toast = (text) => {
+    const el = $('toast'); el.textContent = text; el.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, 3200);
+  };
+
+  const clearMarks = () => {
+    document.querySelectorAll('.drop-line').forEach((x) => x.remove());
+    document.querySelectorAll('.drop-on').forEach((x) => x.classList.remove('drop-on'));
+  };
+
+  // Where the pointer would drop: a lane and the card it lands before (or after, at the end of a filtered list).
+  const target = (x, y) => {
+    const el = document.elementFromPoint(x, y);
+    if (!el) return null;
+    const tab = el.closest('[data-tab]');
+    if (tab) return { lane: tab.dataset.tab, tab };
+    const lane = el.closest('.lane');
+    if (!lane) return null;
+    const l = lane.dataset.lane;
+    if (l === 'released') return { lane: l, laneEl: lane };
+    const cards = [...lane.querySelectorAll('.card')].filter((c) => c.dataset.id !== drag.id);
+    const before = cards.find((c) => { const r = c.getBoundingClientRect(); return y < r.top + r.height / 2; });
+    return { lane: l, laneEl: lane, beforeId: before ? before.dataset.id : null, afterId: !before && cards.length ? cards[cards.length - 1].dataset.id : null, beforeEl: before, list: lane.querySelector('.lane-list') };
+  };
+
+  const mark = (tg) => {
+    clearMarks();
+    if (!tg) return;
+    if (tg.tab) { tg.tab.classList.add('drop-on'); return; }
+    tg.laneEl.classList.add('drop-on');
+    if (tg.lane === 'released') return;
+    const line = document.createElement('div'); line.className = 'drop-line';
+    if (tg.beforeEl) tg.list.insertBefore(line, tg.beforeEl.closest('.cwrap') || tg.beforeEl);
+    else tg.list.appendChild(line);
+  };
+
+  const lift = () => {
+    const src = $('card-' + drag.id);
+    if (!src) { drag = null; return; }
+    const r = src.getBoundingClientRect();
+    drag.dx = drag.x - r.left; drag.dy = drag.y - r.top;
+    let g;
+    if (drag.touch) {
+      // On touch a small label floats above the finger, so the lane or tab under it stays visible.
+      const t = tickets.find((x) => x.id === drag.id) || {};
+      g = document.createElement('div'); g.className = 'drag-ghost drag-pill';
+      g.innerHTML = `<span class="code">${esc(t.code)}</span> ${esc(t.title)}`;
+      document.body.appendChild(g);
+      const gr = g.getBoundingClientRect();
+      drag.dx = gr.width / 2; drag.dy = gr.height + 28;
+    } else {
+      g = src.cloneNode(true);
+      g.removeAttribute('id'); g.classList.add('drag-ghost'); g.style.width = r.width + 'px';
+      document.body.appendChild(g);
+    }
+    g.setAttribute('aria-hidden', 'true');
+    drag.ghost = g; drag.live = true;
+    src.classList.add('lifted');
+    document.body.classList.add('dragging');
+    if (navigator.vibrate && drag.touch) { try { navigator.vibrate(12); } catch { /* not allowed */ } }
+    follow();
+  };
+
+  const follow = () => {
+    if (!drag || !drag.live) return;
+    drag.ghost.style.transform = `translate(${drag.x - drag.dx}px, ${drag.y - drag.dy}px)${drag.touch ? '' : ' rotate(1.5deg)'}`;
+    drag.tg = target(drag.x, drag.y);
+    mark(drag.tg);
+  };
+
+  // Scroll the page while the card is held near the top or bottom edge.
+  const edgeScroll = () => {
+    if (!drag || !drag.live) return;
+    const edge = 70, h = innerHeight;
+    const v = drag.y < edge ? -Math.ceil((edge - drag.y) / 6) : drag.y > h - edge ? Math.ceil((drag.y - (h - edge)) / 6) : 0;
+    if (v) { scrollBy(0, v); follow(); }
+    drag.raf = requestAnimationFrame(edgeScroll);
+  };
+
+  const endDrag = (drop) => {
+    if (!drag) return;
+    clearTimeout(drag.hold); cancelAnimationFrame(drag.raf);
+    const d = drag; drag = null;
+    if (!d.live) return;
+    dragged = true;
+    d.ghost.remove(); clearMarks();
+    document.body.classList.remove('dragging');
+    const src = $('card-' + d.id); if (src) src.classList.remove('lifted');
+    if (drop && d.tg) place(d.id, d.tg); else render();
+  };
+
+  const place = async (id, tg) => {
+    const t = tickets.find((x) => x.id === id);
+    if (!t) return;
+    const patches = {};
+    const set = (pid, p) => { patches[pid] = { ...(patches[pid] || {}), ...p }; };
+    if (tg.lane !== 'released') {
+      const seq = tickets.filter((x) => x.lane === tg.lane && x.id !== id).sort(byOrder);
+      let i = tg.beforeId ? seq.findIndex((x) => x.id === tg.beforeId) : tg.afterId ? seq.findIndex((x) => x.id === tg.afterId) + 1 : seq.length;
+      if (i < 0) i = seq.length;
+      seq.splice(i, 0, t);
+      seq.forEach((x, k) => { if (x.order !== k + 1) set(x.id, { order: k + 1 }); });
+    }
+    if (tg.lane !== t.lane) {
+      const at = new Date().toISOString();
+      set(id, { lane: tg.lane, updated: at, history: [...(t.history || []), entry('Moved to ' + LANE_NAME[tg.lane])] });
+      if (tg.lane === 'released') set(id, { released_at: at });
+    }
+    if (tg.tab) setTab(tg.lane);
+    const ids = Object.keys(patches);
+    if (!ids.length) { render(); return; }
+    // Show the move at once; the live snapshot confirms it, or the board rolls back.
+    const before = saved;
+    tickets = tickets.map((x) => patches[x.id] ? { ...x, ...patches[x.id] } : x);
+    render();
+    try {
+      await Promise.all(ids.map((pid) => db.collection('tickets').doc(pid).update(patches[pid])));
+      if (tg.lane !== t.lane) toast(`${t.code} moved to ${LANE_NAME[tg.lane]}.`);
+    } catch (e) {
+      tickets = before; render();
+      if (e && e.code === 'invalid_argument') { canWrite = false; toast('You can read this board but not change it.'); }
+      else toast('Not moved. Try again in a moment.');
+    }
+  };
+
+  document.addEventListener('pointerdown', (e) => {
+    const c = e.target.closest('.card');
+    dragged = false;
+    if (!c || !db || !canWrite || drag || e.button > 0 || !e.isPrimary) return;
+    const touch = e.pointerType === 'touch';
+    drag = { id: c.dataset.id, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, touch, live: false, pid: e.pointerId };
+    if (touch) drag.hold = setTimeout(() => { if (drag && !drag.live) { lift(); edgeScroll(); } }, 300);
+  });
+  document.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.pid) return;
+    drag.x = e.clientX; drag.y = e.clientY;
+    if (!drag.live) {
+      const far = Math.hypot(drag.x - drag.x0, drag.y - drag.y0) > (drag.touch ? 10 : 6);
+      if (far && drag.touch) { endDrag(false); return; }
+      if (far) { lift(); edgeScroll(); }
+      return;
+    }
+    follow();
+  });
+  document.addEventListener('pointerup', (e) => { if (drag && e.pointerId === drag.pid) endDrag(true); });
+  document.addEventListener('pointercancel', (e) => { if (drag && e.pointerId === drag.pid) endDrag(false); });
+  // Once a touch drag is live, stop the page from scrolling under the finger.
+  document.addEventListener('touchmove', (e) => { if (drag && drag.live) e.preventDefault(); }, { passive: false });
+  document.addEventListener('contextmenu', (e) => { if (drag && e.target.closest('.card')) e.preventDefault(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && drag) endDrag(false); });
+
+  const setTab = (tab) => {
+    ui.tab = tab; keepUi();
+    for (const l of LANES) { $('lane-' + l).dataset.hide = l === tab ? '0' : '1'; $('tab-' + l).setAttribute('aria-pressed', String(l === tab)); }
+  };
+  setTab(LANES.includes(ui.tab) ? ui.tab : 'ondeck');
+  setInterval(renderChecked, 60000);
+
+  (async () => {
+    db = window.claude && window.claude.use ? await window.claude.use('db') : null;
+    if (!db) { $('status').textContent = 'The board loads when you open it signed in to claude.ai.'; return; }
+    try {
+      user = await window.claude.use('user');
+      if (user) {
+        myId = await user.id();
+        const w = typeof user.can === 'function' ? await user.can('data.write') : null;
+        if (w === false) { canWrite = false; $('add').hidden = true; }
+      }
+    } catch { /* keep inputs */ }
+    db.collection('meta').onSnapshot((snap) => {
+      const d = snap.docs.find((x) => x.id === 'board');
+      meta = d ? d.data() : null;
+      if (meta && meta.project) { project = meta.project; $('project').textContent = project; }
+      if (meta && meta.prefix) prefix = meta.prefix;
+      renderChecked();
+      if (!$('board').hidden) render();
+    }, () => {});
+    db.collection('tickets').onSnapshot((snap) => {
+      tickets = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      saved = tickets;
+      if (drag && drag.live) return;
+      $('status').hidden = true; $('board').hidden = false;
+      if (!tickets.length) { $('status').hidden = false; $('status').textContent = 'No tickets yet. Use New ticket to add the first one.'; }
+      render();
+      resolveNames();
+    }, () => { $('status').hidden = false; $('status').textContent = 'The board stopped updating. Reload the page to reconnect.'; });
+  })();
+})();
+</script>
+<script>
+// Asset manager (optional). Off until the store holds meta/assets with enabled: true. One doc per asset in the
+// collection `assets`: area, group, name, state (made | pass | placeholder | notmade), src (what made it), where (file or
+// code path), count, tickets (ticket ids), pic (an image url, "/_blob/<id>" for an uploaded picture), note, facts
+// [{label, value}], versions [{n, label, src, note, at, who, uid, pic}], requests [{at, who, uid, text, via, done, answer}],
+// history [{at, who, uid, text}], order, updated. meta/assets: {enabled, areas [{name, glyph, tone}], states {key: label}}.
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const when = (iso) => { try { return new Date(iso).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch { return iso; } };
+  const STATE_ORDER = ['made', 'pass', 'placeholder', 'notmade'];
+  let STATE = { made: 'Made', pass: 'Needs a pass', placeholder: 'Placeholder', notmade: 'Not made' };
+  // area glyphs, drawn on a 100 x 100 box; meta/assets names one per area
+  const GLYPH = {
+    box: '<path d="M50 10 88 30v40L50 90 12 70V30z"/>',
+    tree: '<path d="M50 10 80 56H62l16 24H22l16-24H20z"/><rect x="45" y="80" width="10" height="12"/>',
+    house: '<path d="M12 50 50 18 88 50z"/><rect x="22" y="50" width="56" height="36"/>',
+    fence: '<rect x="10" y="40" width="80" height="8"/><rect x="10" y="62" width="80" height="8"/><path d="M18 28l6-8 6 8v58H18zM46 28l6-8 6 8v58H46zM74 28l6-8 6 8v58H74z"/>',
+    animal: '<ellipse cx="50" cy="58" rx="30" ry="20"/><circle cx="76" cy="38" r="12"/><rect x="28" y="72" width="8" height="18"/><rect x="62" y="72" width="8" height="18"/>',
+    person: '<circle cx="50" cy="34" r="16"/><path d="M24 92c0-20 12-34 26-34s26 14 26 34z"/>',
+    plane: '<path d="M8 56 92 28 52 62 44 86 36 62z"/>',
+    paper: '<path d="M22 12h40l16 16v60H22z"/>',
+    desk: '<rect x="10" y="40" width="80" height="10" rx="3"/><rect x="16" y="50" width="8" height="36"/><rect x="76" y="50" width="8" height="36"/>',
+    ring: '<path d="M50 14a36 36 0 1 0 .1 0zm0 14a22 22 0 1 1-.1 0z" fill-rule="evenodd"/>',
+    star: '<path d="M50 8l11 24 26 3-19 18 5 26-23-13-23 13 5-26-19-18 26-3z"/>',
+    spark: '<path d="M50 10l8 32 32 8-32 8-8 32-8-32-32-8 32-8z"/>',
+    music: '<path d="M38 22v48a12 10 0 1 1-6-9V30l40-10v40a12 10 0 1 1-6-9V30z"/>',
+    screen: '<rect x="14" y="20" width="72" height="54" rx="6"/><rect x="26" y="80" width="48" height="6" rx="3"/>',
+    tag: '<path d="M14 14h40l32 32-40 40-32-32z"/>',
+    image: '<path d="M12 20h76v60H12zM20 72h60L60 44 46 60 36 50z" fill-rule="evenodd"/>',
+    video: '<rect x="10" y="24" width="60" height="52" rx="6"/><path d="M74 44 92 32v36L74 56z"/>',
+    code: '<path d="M36 26 12 50l24 24 6-6-18-18 18-18zM64 26l24 24-24 24-6-6 18-18-18-18z"/>',
+    font: '<path d="M44 14h12l28 72H72l-7-18H35l-7 18H16zm-5 44h22L50 30z"/>',
+    doc: '<path d="M22 12h40l16 16v60H22z"/><rect x="32" y="44" width="36" height="6" fill="var(--surface)"/><rect x="32" y="58" width="36" height="6" fill="var(--surface)"/>',
+    map: '<path d="M10 22 36 14l28 10 26-8v62l-26 8-28-10-26 8z"/>',
+    chat: '<path d="M14 18h72v48H44L26 84V66H14z"/>',
+  };
+  const TONE = { ok: ['--okbg', '--ok'], ink: ['--inkbg', '--ink'], call: ['--callbg', '--call'], warn: ['--warnbg', '--warn'], plum: ['--plumbg', '--plum'], kraft: ['--kraftbg', '--kraft'] };
+  let AREAS = [];
+  const areaOf = (n) => AREAS.find((x) => x.name === n) || { name: n, glyph: 'box', tone: 'ink' };
+  const glyph = (n) => `<svg viewBox="0 0 100 100" fill="currentColor" aria-hidden="true">${GLYPH[areaOf(n).glyph] || GLYPH.box}</svg>`;
+  const tone = (n) => { const t = TONE[areaOf(n).tone] || TONE.ink; return `background:var(${t[0]});color:var(${t[1]})`; };
+  const pic = (a) => a.state === 'notmade' && !a.pic ? '<div class="thumb none">Not made yet</div>'
+    : a.pic ? `<div class="thumb" style="${tone(a.area)}"><img src="${esc(a.pic)}" alt="" loading="lazy"></div>` : `<div class="thumb" style="${tone(a.area)}">${glyph(a.area)}</div>`;
+
+  let db = null, user = null, myId = null, comments = null, assetStore = null, canWrite = true, on = false;
+  let assets = [], tickets = [], prefix = 'T', names = {}, area = 'All', state = 'All', q = '', openId = null;
+  const ui = (() => { try { return JSON.parse(localStorage.getItem('board-assets-ui') || '{}'); } catch { return {}; } })();
+  const keep = () => { try { localStorage.setItem('board-assets-ui', JSON.stringify({ area, state, closed: ui.closed || [] })); } catch { /* storage off */ } };
+  if (ui.area) area = ui.area; if (ui.state) state = ui.state;
+  const openReqs = (a) => (a.requests || []).filter((r) => !r.done).length;
+  const ticketIds = (a) => [...new Set([...(a.tickets || []), ...tickets.filter((t) => (t.assets || []).includes(a.id)).map((t) => t.id)])];
+  const who = (h) => h.who === 'dev' ? 'Dev log' : (names[h.uid] || 'You');
+  const entry = (text) => ({ at: new Date().toISOString(), who: 'you', uid: myId || null, text });
+
+  // ------------------------------------------------------------------ the view switch (shared with Scoring)
+  const setView = (v) => window.boardView.set(v);
+
+  // ------------------------------------------------------------------ the list
+  const visible = (a) => (area === 'All' || a.area === area) && (state === 'All' || (state === 'asks' ? openReqs(a) > 0 : a.state === state))
+    && (!q || [a.name, a.group, a.area, a.where, a.src, a.note].join(' ').toLowerCase().includes(q));
+  const tile = (a) => { const n = ticketIds(a).length; return `<button class="tile${a.state === 'notmade' ? ' notmade' : ''}" type="button" data-aid="${esc(a.id)}" id="asset-${esc(a.id)}">
+      ${pic(a)}
+      <span class="nm">${esc(a.name)}</span>
+      <span class="sub"><span>${a.count > 1 ? '×' + a.count : ''}</span><span>${(a.versions || []).length ? 'v' + Math.max(...a.versions.map((v) => v.n || 0)) : ''}</span></span>
+      <span class="meta"><span class="tag s-${esc(a.state)}">${esc(STATE[a.state] || a.state)}</span>${n ? `<span class="tag">${n} ticket${n > 1 ? 's' : ''}</span>` : ''}${openReqs(a) ? '<span class="tag ask">Asked</span>' : ''}</span>
+    </button>`; };
+
+  const render = () => {
+    if (!on) return;
+    const n = (s) => assets.filter((a) => a.state === s).length, total = assets.length || 1, asks = assets.filter((a) => openReqs(a)).length;
+    $('v-assets').innerHTML = `Assets<span class="n">${assets.length || ''}</span>`;
+    $('a-sum').innerHTML = `<span><b>${assets.length}</b>assets</span>${STATE_ORDER.map((s) => `<span class="${s === 'notmade' ? 'gap' : ''}"><b>${n(s)}</b>${esc(STATE[s].toLowerCase())}</span>`).join('')}${asks ? `<span class="gap"><b>${asks}</b>with a request</span>` : ''}`;
+    $('a-meter').innerHTML = [['made', '--ok'], ['pass', '--ink'], ['placeholder', '--warn'], ['notmade', '--call']].map(([s, c]) => `<span style="width:${(n(s) / total) * 100}%;background:var(${c})"></span>`).join('');
+    const order = AREAS.map((x) => x.name);
+    const areas = [...order.filter((x) => assets.some((a) => a.area === x)), ...[...new Set(assets.map((a) => a.area))].filter((x) => !order.includes(x)).sort()];
+    if (area !== 'All' && !areas.includes(area)) area = 'All';
+    $('a-areas').innerHTML = ['All', ...areas].map((x) => `<button class="chip" type="button" data-aarea="${esc(x)}" aria-pressed="${x === area}">${esc(x)}</button>`).join('');
+    $('a-states').innerHTML = [['All', 'Any status'], ...STATE_ORDER.map((s) => [s, STATE[s]]), ['asks', 'Has a request']].map(([k, l]) => `<button class="chip" type="button" data-astate="${k}" aria-pressed="${k === state}">${esc(l)}</button>`).join('');
+    if (!assets.length) { $('a-list').innerHTML = '<p class="status">No assets yet. They appear here once the inventory is loaded.</p>'; decorateCards(); return; }
+    const vis = assets.filter(visible);
+    let html = '';
+    for (const ar of areas) {
+      const list = vis.filter((a) => a.area === ar);
+      if (!list.length) continue;
+      const groups = [...new Set(list.map((a) => a.group || ''))];
+      const miss = list.filter((a) => a.state === 'notmade').length, pass = list.filter((a) => a.state === 'pass').length;
+      const opened = (ui.closed || []).includes(ar) ? '' : 'open';
+      html += `<details class="a-area" data-ar="${esc(ar)}" ${opened}><summary><h2>${esc(ar)}</h2><span class="n">${list.length}${pass ? ` · ${pass} need a pass` : ''}${miss ? ` · ${miss} not made` : ''}</span></summary>
+        ${groups.map((g) => `<div class="a-group">${g ? `<h3>${esc(g)}</h3>` : ''}<div class="a-grid">${list.filter((a) => (a.group || '') === g).map(tile).join('')}</div></div>`).join('')}</details>`;
+    }
+    $('a-list').innerHTML = html || '<p class="empty">Nothing matches the filter.</p>';
+    if (openId && !$('asheet').dataset.dirty) { const a = assets.find((x) => x.id === openId); if (a) sheet(a); }
+    decorateCards();
+  };
+
+  // ------------------------------------------------------------------ one asset
+  const tk = (id) => tickets.find((t) => t.id === id);
+  const sheet = (a) => {
+    openId = a.id;
+    const vers = [...(a.versions || [])].reverse(), reqs = [...(a.requests || [])].reverse(), linked = ticketIds(a);
+    const free = tickets.filter((t) => t.lane !== 'released' && !linked.includes(t.id)).sort((x, y) => String(x.code).localeCompare(String(y.code), undefined, { numeric: true }));
+    $('asheet').innerHTML = `
+      <div class="sheet-top"><div class="meta"><span class="tag">${esc(a.area)}</span>${a.group ? `<span class="tag">${esc(a.group)}</span>` : ''}<span class="tag s-${esc(a.state)}">${esc(STATE[a.state] || a.state)}</span></div><button class="x" type="button" id="a-close">Close</button></div>
+      <h2 id="a-title">${esc(a.name)}</h2>
+      ${a.note ? `<p>${esc(a.note)}</p>` : ''}
+      ${a.state === 'notmade' && !a.pic ? '<div class="a-hero thumb none">Not made yet</div>' : a.pic ? `<div class="a-hero" style="${tone(a.area)}"><img src="${esc(a.pic)}" alt=""></div>` : `<div class="a-hero" style="${tone(a.area)}">${glyph(a.area)}</div>`}
+      <dl class="facts">
+        ${a.where ? `<dt>Where</dt><dd><code>${esc(a.where)}</code></dd>` : ''}
+        ${a.src ? `<dt>Made with</dt><dd>${esc(a.src)}</dd>` : ''}
+        ${a.count > 1 ? `<dt>Used</dt><dd>${esc(a.count)} times</dd>` : ''}
+        ${(a.facts || []).map((f) => `<dt>${esc(f.label)}</dt><dd>${esc(f.value)}</dd>`).join('')}
+      </dl>
+      <div class="ask-box" id="a-ask">
+        <b>Ask for a change</b>
+        <textarea id="a-req" maxlength="3500" placeholder="What should change, or what should be made"></textarea>
+        <div class="row">
+          <button class="btn" type="button" id="a-send" ${canWrite ? '' : 'disabled'}>Send request</button>
+          <button class="btn ghost" type="button" id="a-improve" ${canWrite ? '' : 'disabled'}>Add a ticket</button>
+          ${comments ? '<button class="btn ghost" type="button" id="a-comment">Comment here</button>' : ''}
+          <span id="a-msg" aria-live="polite"></span>
+        </div>
+        ${reqs.length ? `<ul class="reqs">${reqs.map((r) => `<li class="${r.done ? 'done' : ''}"><time>${esc(when(r.at))} · ${esc(who(r))}${r.done ? ' · done' : ''}</time>${esc(r.text)}${r.answer ? `<br><i>${esc(r.answer)}</i>` : ''}</li>`).join('')}</ul>` : ''}
+      </div>
+      <div class="sec"><div class="sec-t">Status</div>
+        <div class="segs">${STATE_ORDER.map((s) => `<button class="seg" type="button" data-set="${s}" aria-pressed="${a.state === s}" ${canWrite ? '' : 'disabled'}>${esc(STATE[s])}</button>`).join('')}</div>
+      </div>
+      <div class="sec"><div class="sec-t">Tickets</div>
+        ${linked.length ? `<div class="linked">${linked.map((id) => { const t = tk(id); return `<button type="button" data-goticket="${esc(id)}"><span class="code">${esc(t ? t.code : id)}</span><span>${esc(t ? t.title : 'Ticket')}</span></button>`; }).join('')}</div>` : '<p class="muted-note">No ticket yet. "Add a ticket" starts one from your note.</p>'}
+        ${free.length && canWrite ? `<div class="row"><select class="txt" id="a-link" aria-label="Link a ticket" style="flex:1 1 200px"><option value="">Link an open ticket…</option>${free.map((t) => `<option value="${esc(t.id)}">${esc(t.code)} ${esc(t.title)}</option>`).join('')}</select></div>` : ''}
+      </div>
+      <div class="sec"><div class="sec-t">Versions</div>
+        ${vers.length ? `<ol class="vers">${vers.map((v) => `<li><span class="vn">v${esc(v.n)}</span><span><b>${esc(v.label || '')}</b>${v.src ? ' · ' + esc(v.src) : ''}${v.note ? `<span class="vm">${esc(v.note)}</span>` : ''}<span class="vm">${v.at ? esc(when(v.at)) + ' · ' : ''}${esc(who(v))}</span></span>${v.pic ? `<span class="vp"><img src="${esc(v.pic)}" alt="Version ${esc(v.n)}"></span>` : ''}</li>`).join('')}</ol>` : '<p class="muted-note">No versions yet.</p>'}
+        <details class="addv"><summary class="sec-t" style="cursor:pointer">Add a version</summary>
+          <div class="row"><input class="txt" type="text" id="v-label" placeholder="What changed" aria-label="What changed"><input class="txt" type="text" id="v-src" placeholder="Made with" aria-label="Made with"></div>
+          <input class="txt" type="text" id="v-note" placeholder="Note" aria-label="Note">
+          <div class="row">${assetStore ? '<input type="file" id="v-file" accept="image/*,video/*" aria-label="Picture or clip">' : ''}<button class="btn ghost" type="button" id="v-add" ${canWrite ? '' : 'disabled'}>Save version</button><span id="v-msg" aria-live="polite"></span></div>
+        </details>
+      </div>
+      ${(a.history || []).length ? `<div class="sec"><div class="sec-t">History</div><ol class="hist">${[...a.history].reverse().map((h) => `<li><time>${esc(when(h.at))} · ${esc(who(h))}</time>${esc(h.text)}</li>`).join('')}</ol></div>` : ''}`;
+    const wasOpen = !$('asheet').hidden;
+    $('asheet').hidden = false; $('ashade').hidden = false;
+    delete $('asheet').dataset.dirty;
+    $('a-req').addEventListener('input', () => { $('asheet').dataset.dirty = '1'; });
+    $('a-close').addEventListener('click', close);
+    if (!wasOpen) $('a-close').focus();
+    resolveNames();
+  };
+  const close = () => { $('asheet').hidden = true; $('ashade').hidden = true; const id = openId; openId = null; delete $('asheet').dataset.dirty; const el = id && $('asset-' + id); if (el) el.focus(); };
+
+  const write = async (a, patch, msgId, ok) => {
+    const m = msgId && $(msgId);
+    if (!db) { if (m) { m.className = 'err'; m.textContent = 'The board is read-only here.'; } return false; }
+    try { await db.collection('assets').doc(a.id).update({ ...patch, updated: new Date().toISOString() }); delete $('asheet').dataset.dirty; if (m) { m.className = 'saved'; m.textContent = ok; } return true; }
+    catch (e) { if (m) { m.className = 'err'; m.textContent = e && e.code === 'invalid_argument' ? 'You can read this board but not change it.' : 'Not saved. Try again in a moment.'; } return false; }
+  };
+  const hist = (a, text) => [...(a.history || []), entry(text)];
+
+  const sendRequest = async (a) => {
+    const text = $('a-req').value.trim(), m = $('a-msg');
+    if (!text) { m.className = 'err'; m.textContent = 'Write the request first.'; return; }
+    const req = { ...entry(text), via: 'board', done: false };
+    if (comments && typeof comments.sendToClaude === 'function') {
+      try {
+        const anchor = await comments.anchorFor($('asset-' + a.id) || $('a-ask'));
+        await comments.sendToClaude({ anchor, text: `${a.name} (asset ${a.id}, ${a.area}${a.group ? ' / ' + a.group : ''}): ${text}` });
+        req.via = 'comment';
+      } catch { /* kept on the asset below, for the next board check */ }
+    }
+    const ok = await write(a, { requests: [...(a.requests || []), req], history: hist(a, 'Asked: ' + text) }, 'a-msg',
+      req.via === 'comment' ? 'Sent. The answer comes in the comment thread on this asset.' : 'Saved. It is picked up at the next board check.');
+    if (ok) $('a-req').value = '';
+  };
+
+  const addTicket = async (a) => {
+    const text = $('a-req').value.trim(), m = $('a-msg');
+    if (!db) return;
+    const nums = tickets.map((t) => parseInt(String(t.code || '').replace(/\D/g, ''), 10) || 0);
+    const n = Math.max(0, ...nums) + 1, id = prefix.toLowerCase() + '-' + n, at = new Date().toISOString();
+    const order = Math.max(0, ...tickets.filter((t) => t.lane === 'backlog').map((t) => t.order || 0)) + 1;
+    try {
+      await db.collection('tickets').doc(id).set({
+        code: prefix + '-' + n, title: (a.state === 'notmade' ? 'Make ' : 'Improve ') + a.name, area: a.area, lane: 'backlog', order,
+        problem: text || a.note || '', solution: '', work: [], rec: null, alts: [], decision: null, links: [], assets: [a.id],
+        updated: at, history: [entry('Ticket added from the asset ' + a.name)],
+      });
+      await write(a, { tickets: [...(a.tickets || []), id], history: hist(a, `Ticket ${prefix}-${n} added` + (text ? ': ' + text : '')) }, 'a-msg', `${prefix}-${n} added to the backlog.`);
+      $('a-req').value = '';
+    } catch (e) { m.className = 'err'; m.textContent = e && e.code === 'invalid_argument' ? 'You can read this board but not add to it.' : 'Not added. Try again in a moment.'; }
+  };
+
+  const link = async (a, tid) => {
+    const t = tk(tid); if (!t) return;
+    const ok = await write(a, { tickets: [...new Set([...(a.tickets || []), tid])], history: hist(a, 'Linked to ' + t.code) }, 'a-msg', 'Linked to ' + t.code + '.');
+    if (ok) { try { await db.collection('tickets').doc(tid).update({ assets: [...new Set([...(t.assets || []), a.id])] }); } catch { /* the asset side holds the link */ } }
+  };
+
+  const addVersion = async (a) => {
+    const label = $('v-label').value.trim(), src = $('v-src').value.trim(), note = $('v-note').value.trim(), f = $('v-file') && $('v-file').files[0], m = $('v-msg');
+    if (!label && !f) { m.className = 'err'; m.textContent = 'Say what changed, or add a picture.'; return; }
+    let picUrl = null;
+    if (f && assetStore) {
+      m.className = ''; m.textContent = 'Uploading…';
+      try { picUrl = (await assetStore.upload(f)).url; } catch { m.className = 'err'; m.textContent = 'The picture did not upload. Try a smaller file.'; return; }
+    }
+    const vs = a.versions || [];
+    const v = { n: (vs.length ? Math.max(...vs.map((x) => x.n || 0)) : 0) + 1, label, src, note, ...entry(''), ...(picUrl ? { pic: picUrl } : {}) };
+    delete v.text;
+    write(a, { versions: [...vs, v], ...(picUrl ? { pic: picUrl } : {}), history: hist(a, `Version ${v.n}: ${label || 'new picture'}`) }, 'v-msg', `Saved as v${v.n}.`);
+  };
+
+  const resolveNames = async () => {
+    if (!user || typeof user.profiles !== 'function') return;
+    const ids = [...new Set(assets.flatMap((a) => [...(a.history || []), ...(a.versions || []), ...(a.requests || [])].map((h) => h.uid)).filter((id) => id && !(id in names)))];
+    if (!ids.length) return;
+    try { const ps = await user.profiles(ids); for (const id of ids) names[id] = (ps[id] && ps[id].name) || ''; } catch { /* names stay generic */ }
+  };
+
+  // ------------------------------------------------------------------ the tickets side: cards and sheets show their assets
+  const linkedTo = (tid) => { const t = tk(tid); return assets.filter((a) => (a.tickets || []).includes(tid) || (t && (t.assets || []).includes(a.id))); };
+  const mini = (a) => `<span class="mini" title="${esc(a.name)}" style="${a.state === 'notmade' && !a.pic ? 'background:var(--lane);color:var(--muted)' : tone(a.area)}">${a.pic ? `<img src="${esc(a.pic)}" alt="">` : glyph(a.area)}</span>`;
+  function decorateCards() {
+    if (!on) return;
+    for (const el of document.querySelectorAll('#board .card[data-id]')) {
+      const list = linkedTo(el.dataset.id);
+      let row = el.querySelector('.minis');
+      if (!list.length) { if (row) row.remove(); continue; }
+      const key = list.map((a) => a.id + ':' + a.state + ':' + (a.pic || '')).join('|');
+      if (!row) { row = document.createElement('span'); row.className = 'minis'; el.append(row); }
+      if (row.dataset.key !== key) { row.dataset.key = key; row.innerHTML = list.slice(0, 6).map(mini).join('') + `<span class="mn">${list.length} asset${list.length > 1 ? 's' : ''}</span>`; }
+    }
+  }
+  let lastTicket = null;
+  document.addEventListener('click', (e) => { const c = e.target.closest('#board .card[data-id]'); if (c) lastTicket = c.dataset.id; }, true);
+  const decorateSheet = () => {
+    const s = $('sheet');
+    if (!on || s.hidden || !lastTicket || s.querySelector('.ticket-assets')) return;
+    const list = linkedTo(lastTicket);
+    if (!list.length) return;
+    const sec = document.createElement('div');
+    sec.className = 'sec ticket-assets';
+    sec.innerHTML = `<div class="sec-t">Assets</div><div class="linked">${list.map((a) => `<button type="button" data-goasset="${esc(a.id)}">${mini(a)}<span>${esc(a.name)}</span><span class="tag s-${esc(a.state)}" style="margin-left:auto">${esc(STATE[a.state] || a.state)}</span></button>`).join('')}</div>`;
+    const form = s.querySelector('#s-form');
+    if (form) form.before(sec); else s.append(sec);
+  };
+  new MutationObserver(decorateCards).observe($('board'), { childList: true, subtree: true });
+  new MutationObserver(decorateSheet).observe($('sheet'), { childList: true, attributes: true, attributeFilter: ['hidden'] });
+
+  // ------------------------------------------------------------------ gestures
+  document.addEventListener('click', async (e) => {
+    if (!on) return;
+    const t = e.target.closest('.tile[data-aid]'); if (t) { const a = assets.find((x) => x.id === t.dataset.aid); if (a) sheet(a); return; }
+    const ar = e.target.closest('[data-aarea]'); if (ar) { area = ar.dataset.aarea; keep(); render(); return; }
+    const st = e.target.closest('[data-astate]'); if (st) { state = st.dataset.astate; keep(); render(); return; }
+    if (e.target.id === 'ashade') { close(); return; }
+    const ga = e.target.closest('[data-goasset]');
+    if (ga) { const x = assets.find((y) => y.id === ga.dataset.goasset); if (x) { const sc = $('s-close'); if (sc) sc.click(); setView('assets'); area = 'All'; state = 'All'; render(); sheet(x); const el = $('asset-' + x.id); if (el) el.scrollIntoView({ block: 'center' }); } return; }
+    const a = openId && assets.find((x) => x.id === openId);
+    if (!a || $('asheet').hidden) return;
+    const set = e.target.closest('[data-set]');
+    if (set) { const s = set.dataset.set; if (s !== a.state) write(a, { state: s, history: hist(a, 'Status: ' + STATE[s]) }, 'a-msg', 'Status saved.'); return; }
+    if (e.target.id === 'a-send') { sendRequest(a); return; }
+    if (e.target.id === 'a-improve') { addTicket(a); return; }
+    if (e.target.id === 'v-add') { addVersion(a); return; }
+    if (e.target.id === 'a-comment') {
+      close();
+      const el = $('asset-' + a.id);
+      try { const r = await comments.openComposer({ element: el }); if (!r || !r.opened) el.focus(); } catch { /* the shell's comment mode still works */ }
+      return;
+    }
+    const gt = e.target.closest('[data-goticket]');
+    if (gt) { close(); setView('tickets'); const el = $('card-' + gt.dataset.goticket); if (el) { el.scrollIntoView({ block: 'center' }); lastTicket = gt.dataset.goticket; el.click(); } return; }
+  });
+  document.addEventListener('change', (e) => { if (e.target.id === 'a-link' && e.target.value) { const a = assets.find((x) => x.id === openId); if (a) link(a, e.target.value); } });
+  document.addEventListener('toggle', (e) => {
+    const d = e.target; if (!d.matches || !d.matches('.a-area')) return;
+    const cl = new Set(ui.closed || []); d.open ? cl.delete(d.dataset.ar) : cl.add(d.dataset.ar); ui.closed = [...cl]; keep();
+  }, true);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('asheet').hidden) close(); });
+  $('a-q').addEventListener('input', (e) => { q = e.target.value.trim().toLowerCase(); render(); });
+
+  // ------------------------------------------------------------------ start: nothing shows until meta/assets turns it on
+  (async () => {
+    if (!window.claude || !window.claude.use) return;
+    db = await window.claude.use('db');
+    if (!db) return;
+    let started = false;
+    const start = async () => {
+      if (started) return; started = true;
+      window.claude.use('comments').then((c) => { comments = c; }).catch(() => {});
+      window.claude.use('assets').then((s) => { assetStore = s; }).catch(() => {});
+      try { user = await window.claude.use('user'); if (user) { myId = await user.id(); if (typeof user.can === 'function' && (await user.can('data.write')) === false) canWrite = false; } } catch { /* keep inputs */ }
+      db.collection('tickets').onSnapshot((snap) => { tickets = snap.docs.map((d) => ({ id: d.id, ...d.data() })); decorateCards(); }, () => {});
+      db.collection('assets').onSnapshot((snap) => {
+        assets = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        const order = AREAS.map((x) => x.name), ix = (n) => { const i = order.indexOf(n); return i < 0 ? 999 : i; };
+        assets.sort((x, y) => ix(x.area) - ix(y.area) || String(x.area).localeCompare(String(y.area)) || (x.order ?? 9999) - (y.order ?? 9999) || String(x.name).localeCompare(String(y.name)));
+        render(); resolveNames();
+      }, () => { $('a-list').innerHTML = '<p class="status">The assets stopped updating. Reload the page to reconnect.</p>'; });
+    };
+    db.collection('meta').onSnapshot((snap) => {
+      const b = snap.docs.find((d) => d.id === 'board'), m = snap.docs.find((d) => d.id === 'assets');
+      if (b && b.data().prefix) prefix = b.data().prefix;
+      const cfg = m ? m.data() : null;
+      on = !!(cfg && cfg.enabled);
+      if (on) {
+        AREAS = Array.isArray(cfg.areas) ? cfg.areas : [];
+        if (cfg.states) STATE = { ...STATE, ...cfg.states };
+      }
+      window.boardView.enable('assets', on);
+      if (!on) return;
+      start(); render();
+    }, () => {});
+  })();
+})();
+</script>
+<script>
+// Scoring (optional). Off until the store holds meta/scoring with enabled: true. One doc per metric in the collection
+// `scores`: group, name, what, weight (1 to 3, how much it matters), order, source (what it is measured against),
+// tickets (ids of tickets that raise it), and by.<scorer> = {score 0-10, note, gap, rec, evidence [], at}. A scorer is an
+// agent (by a short key such as "reviewer") or a person (by their user id). A row's score is the mean of its scorers;
+// the overall score is the weighted mean of the rows. meta/scoring: {enabled, groups [names, in order], scorers
+// {key: label}, summary {key: text}, process {by, at, points [], workflow []}}.
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const when = (iso) => { try { return new Date(iso).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch { return iso || ''; } };
+  let db = null, user = null, myId = null, canWrite = true, on = false, started = false;
+  let rows = [], cfg = {}, tickets = [], prefix = 'T', names = {}, openRow = null;
+  const ui = (() => { try { return JSON.parse(localStorage.getItem('board-scoring-ui') || '{}'); } catch { return {}; } })();
+  let sort = ui.sort === 'gap' ? 'gap' : 'group';
+  const keep = () => { try { localStorage.setItem('board-scoring-ui', JSON.stringify({ sort })); } catch { /* storage off */ } };
+
+  const groups = () => {
+    const set = Array.isArray(cfg.groups) && cfg.groups.length ? [...cfg.groups] : ['Game', 'Launch quality'];
+    for (const r of rows) if (r.group && !set.includes(r.group)) set.push(r.group);
+    if (rows.some((r) => !r.group)) set.push('');
+    return set;
+  };
+  const label = (k) => (cfg.scorers && cfg.scorers[k]) || (k === myId ? 'You' : names[k]) || (/^u_/.test(k) ? 'A reviewer' : k);
+  const scored = (r) => Object.entries(r.by || {}).filter(([, x]) => x && typeof x.score === 'number');
+  const scoreOf = (r) => { const s = scored(r).map(([, x]) => x.score); return s.length ? s.reduce((a, b) => a + b, 0) / s.length : null; };
+  const total = (list) => { let w = 0, t = 0; for (const r of list) { const v = scoreOf(r); if (v == null) continue; w += r.weight || 1; t += v * (r.weight || 1); } return w ? t / w : null; };
+  const gapOf = (r) => { const s = scoreOf(r); return s == null ? -1 : (10 - s) * (r.weight || 1); };
+  const tone = (v) => v == null ? 'var(--line)' : v < 4 ? 'var(--call)' : v < 6.5 ? 'var(--warn)' : v < 8.5 ? 'var(--ink)' : 'var(--ok)';
+  const fmt = (v) => v == null ? '–' : (Math.round(v * 10) / 10).toFixed(1);
+  // the scorer with the lowest score speaks for the row's gap and next step
+  const lowest = (r) => scored(r).sort((a, b) => a[1].score - b[1].score)[0];
+  const LANE = { backlog: 'Backlog', ondeck: 'On deck', progress: 'In progress', released: 'Released' };
+  const tk = (id) => tickets.find((t) => t.id === id);
+  const linked = (r) => [...new Set([...(r.tickets || []), ...tickets.filter((t) => (t.scores || []).includes(r.id)).map((t) => t.id)])].filter(tk);
+
+  const rowHtml = (r, showGroup) => {
+    const s = scoreOf(r), by = scored(r), mine = myId && r.by && r.by[myId];
+    const lk = linked(r);
+    return `<details class="sc-row" id="score-${esc(r.id)}" data-sid="${esc(r.id)}" ${openRow === r.id ? 'open' : ''}><summary>
+      <span class="sc-name">${esc(r.name)}<span class="w">×${esc(r.weight || 1)}</span>${showGroup && r.group ? `<span class="tag" style="margin-left:6px">${esc(r.group)}</span>` : ''}<span class="sc-what">${esc(r.what || '')}</span></span>
+      <span class="sc-bar" aria-hidden="true"><i style="width:${s == null ? 0 : s * 10}%;background:${tone(s)}"></i></span>
+      <span class="sc-num ${s == null ? 'none' : ''}">${s == null ? 'Not scored' : fmt(s)}</span></summary>
+      <div class="sc-body">
+        ${by.length ? by.map(([k, x]) => `<div class="sc-by"><b>${esc(label(k))} · ${esc(x.score)}/10${x.at ? ' · ' + esc(when(x.at)) : ''}</b>${x.note ? `<span>${esc(x.note)}</span>` : ''}${x.gap ? `<span class="gap">${esc(x.gap)}</span>` : ''}${x.rec ? `<span class="rec">${esc(x.rec)}</span>` : ''}${x.evidence && x.evidence.length ? `<span class="sc-anch">Evidence: ${esc(Array.isArray(x.evidence) ? x.evidence.join('; ') : x.evidence)}</span>` : ''}</div>`).join('') : '<p class="sc-anch">Waiting for its first score.</p>'}
+        ${r.source ? `<p class="sc-anch">Measured against: ${esc(r.source)}</p>` : ''}
+        <div class="sec"><div class="sec-t">Tickets</div>
+          ${lk.length ? `<div class="linked">${lk.map((id) => { const t = tk(id); return `<button type="button" data-scticket="${esc(id)}"><span class="code">${esc(t.code)}</span><span>${esc(t.title)}</span><span class="tag" style="margin-left:auto">${esc(LANE[t.lane] || t.lane)}</span></button>`; }).join('')}</div>` : '<p class="muted-note">No ticket raises this yet.</p>'}
+          ${canWrite && db ? `<div class="row"><button class="btn ghost" type="button" data-scadd="${esc(r.id)}">Add a ticket from this</button><span id="sc-msg-${esc(r.id)}" aria-live="polite"></span></div>` : ''}
+        </div>
+        ${canWrite && db && myId ? `<form class="sc-mine" data-scmine="${esc(r.id)}"><label class="sec-t" for="sc-s-${esc(r.id)}">Your score</label>
+          <div class="row"><select class="txt" id="sc-s-${esc(r.id)}" aria-label="Your score out of 10">${['', 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `<option value="${n}" ${mine && mine.score === n ? 'selected' : ''}>${n === '' ? 'Score' : n}</option>`).join('')}</select>
+          <input class="txt" type="text" id="sc-n-${esc(r.id)}" placeholder="Why, in a line" aria-label="Why" value="${esc(mine ? mine.note || '' : '')}">
+          <button class="btn" type="submit">Save</button><span id="sc-m-${esc(r.id)}" aria-live="polite"></span></div></form>` : ''}
+      </div></details>`;
+  };
+
+  const render = () => {
+    if (!on) return;
+    const all = total(rows);
+    $('v-scoring').innerHTML = 'Scoring' + (all != null ? `<span class="n">${fmt(all)}</span>` : '');
+    for (const b of document.querySelectorAll('[data-scsort]')) b.setAttribute('aria-pressed', String(b.dataset.scsort === sort));
+    if (!rows.length) { $('sc-total').innerHTML = ''; $('sc-list').innerHTML = '<p class="status">No metrics yet. They appear here once the scoring rows are added.</p>'; $('sc-proc').innerHTML = ''; return; }
+    const gs = groups().filter((g) => rows.some((r) => (r.group || '') === g));
+    const scorers = [...new Set(rows.flatMap((r) => scored(r).map(([k]) => k)))];
+    const last = rows.flatMap((r) => scored(r).map(([, x]) => x.at)).filter(Boolean).sort().pop();
+    $('sc-total').innerHTML = `<span class="sc-big">${fmt(all)}<small>/ 10 overall</small></span>`
+      + gs.filter(Boolean).map((g) => `<span class="sc-who"><b>${fmt(total(rows.filter((r) => r.group === g)))}</b>${esc(g.toLowerCase())}</span>`).join('')
+      + `<span class="sc-who">${scorers.length ? 'Scored by ' + scorers.map((k) => esc(label(k))).join(', ') : 'Not scored yet'}${last ? ' · ' + esc(when(last)) : ''}</span>`;
+    const byOrder = (a, b) => (a.order ?? 999) - (b.order ?? 999) || String(a.name).localeCompare(String(b.name));
+    if (sort === 'gap') {
+      const list = [...rows].sort((a, b) => gapOf(b) - gapOf(a) || byOrder(a, b));
+      $('sc-list').innerHTML = `<div class="sc-group"><h2>Biggest gaps first<span class="n">(10 − score) × weight</span></h2>${list.map((r) => rowHtml(r, true)).join('')}</div>`;
+    } else {
+      $('sc-list').innerHTML = gs.map((g) => {
+        const list = rows.filter((r) => (r.group || '') === g).sort(byOrder);
+        const v = total(list);
+        return `<div class="sc-group"><h2>${esc(g || 'Other')}<span class="n">${v == null ? 'not scored' : fmt(v) + ' / 10'}</span></h2>${list.map((r) => rowHtml(r, false)).join('')}</div>`;
+      }).join('');
+    }
+    const p = cfg.process, sum = cfg.summary;
+    $('sc-proc').innerHTML = (sum ? Object.entries(sum).filter(([, t]) => t).map(([k, t]) => `<div class="sc-proc"><h2>${esc(label(k))}'s read</h2><p>${esc(t)}</p></div>`).join('') : '')
+      + (p && ((p.points || []).length || (p.workflow || []).length) ? `<div class="sc-proc"><h2>Going faster${p.by ? ' · ' + esc(label(p.by)) : ''}</h2>${(p.points || []).length ? `<ol>${p.points.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}${(p.workflow || []).length ? `<div class="sec-t">Working in parallel</div><ul>${p.workflow.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${p.at ? `<p class="sc-anch">${esc(when(p.at))}</p>` : ''}</div>` : '');
+  };
+
+  const entry = (text) => ({ at: new Date().toISOString(), who: 'you', uid: myId || null, text });
+  // a row redraws when its doc changes, so confirmations go to the page's toast as well as the row
+  let toastTimer = 0;
+  const msg = (id, cls, text) => {
+    const m = $(id); if (m) { m.className = cls; m.textContent = text; }
+    const t = $('toast'); if (t && text) { t.textContent = text; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 3200); }
+  };
+  const fail = (id, e) => msg(id, 'err', e && e.code === 'invalid_argument' ? 'You can read this board but not change it.' : 'Not saved. Try again in a moment.');
+
+  const saveMine = async (r, form) => {
+    const v = form.querySelector('select').value, note = form.querySelector('input').value.trim(), m = 'sc-m-' + r.id;
+    if (v === '') { msg(m, 'err', 'Pick a score first.'); return; }
+    const by = { ...(r.by || {}), [myId]: { score: +v, note, at: new Date().toISOString() } };
+    try { await db.collection('scores').doc(r.id).update({ by }); msg(m, 'saved', 'Saved.'); } catch (e) { fail(m, e); }
+  };
+
+  const addTicket = async (r) => {
+    const m = 'sc-msg-' + r.id, low = lowest(r), x = low ? low[1] : {};
+    const nums = tickets.map((t) => parseInt(String(t.code || '').replace(/\D/g, ''), 10) || 0);
+    const n = Math.max(0, ...nums) + 1, id = prefix.toLowerCase() + '-' + n, at = new Date().toISOString();
+    const order = Math.max(0, ...tickets.filter((t) => t.lane === 'backlog').map((t) => t.order || 0)) + 1;
+    try {
+      await db.collection('tickets').doc(id).set({
+        code: prefix + '-' + n, title: 'Raise ' + String(r.name).toLowerCase(), area: r.name, lane: 'backlog', order,
+        problem: x.gap || x.note || r.what || '', solution: x.rec || '', work: [], rec: null, alts: [], decision: null, links: [], scores: [r.id],
+        updated: at, history: [entry(`Ticket added from the score for ${r.name}${low ? ` (${low[1].score}/10)` : ''}`)],
+      });
+      await db.collection('scores').doc(r.id).update({ tickets: [...new Set([...(r.tickets || []), id])] });
+      msg(m, 'saved', `${prefix}-${n} added to the backlog.`);
+    } catch (e) { fail(m, e); }
+  };
+
+  const resolveNames = async () => {
+    if (!user || typeof user.profiles !== 'function') return;
+    const ids = [...new Set(rows.flatMap((r) => Object.keys(r.by || {})).filter((k) => /^u_/.test(k) && !(k in names)))];
+    if (!ids.length) return;
+    try { const ps = await user.profiles(ids); for (const id of ids) names[id] = (ps[id] && ps[id].name) || ''; render(); } catch { /* names stay generic */ }
+  };
+
+  document.addEventListener('click', (e) => {
+    if (!on) return;
+    const so = e.target.closest('[data-scsort]'); if (so) { sort = so.dataset.scsort; keep(); render(); return; }
+    const ad = e.target.closest('[data-scadd]'); if (ad) { const r = rows.find((x) => x.id === ad.dataset.scadd); if (r) addTicket(r); return; }
+    const gt = e.target.closest('[data-scticket]');
+    if (gt) { window.boardView.set('tickets'); const el = $('card-' + gt.dataset.scticket); if (el) { el.scrollIntoView({ block: 'center' }); el.click(); } }
+  });
+  document.addEventListener('submit', (e) => {
+    const f = e.target.closest('[data-scmine]'); if (!f) return;
+    e.preventDefault();
+    const r = rows.find((x) => x.id === f.dataset.scmine); if (r) saveMine(r, f);
+  });
+  document.addEventListener('toggle', (e) => { const d = e.target; if (d.matches && d.matches('.sc-row')) { if (d.open) openRow = d.dataset.sid; else if (openRow === d.dataset.sid) openRow = null; } }, true);
+
+  (async () => {
+    if (!window.claude || !window.claude.use) return;
+    db = await window.claude.use('db');
+    if (!db) return;
+    const start = async () => {
+      if (started) return; started = true;
+      try { user = await window.claude.use('user'); if (user) { myId = await user.id(); if (typeof user.can === 'function' && (await user.can('data.write')) === false) canWrite = false; } } catch { /* keep inputs */ }
+      db.collection('tickets').onSnapshot((snap) => { tickets = snap.docs.map((d) => ({ id: d.id, ...d.data() })); render(); }, () => {});
+      db.collection('scores').onSnapshot((snap) => {
+        rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        // keep a form being typed in: only redraw when nothing in the scoring view has focus
+        if (!document.activeElement || !document.activeElement.closest || !document.activeElement.closest('.sc-mine')) render();
+        resolveNames();
+      }, () => { $('sc-list').innerHTML = '<p class="status">The scores stopped updating. Reload the page to reconnect.</p>'; });
+    };
+    db.collection('meta').onSnapshot((snap) => {
+      const b = snap.docs.find((d) => d.id === 'board'), m = snap.docs.find((d) => d.id === 'scoring');
+      if (b && b.data().prefix) prefix = b.data().prefix;
+      cfg = m ? m.data() : {};
+      on = !!cfg.enabled;
+      window.boardView.enable('scoring', on);
+      if (!on) return;
+      start(); render();
+    }, () => {});
+  })();
+})();
+</script>
+<script>
+// Skills (optional). Off until the store holds meta/skills with enabled: true. One doc per skill in the collection
+// `skills`: name, group (plugin or source), desc, account_enabled (as last synced from the account), in_play (true
+// unless switched off for this project), why (one line on the default), updated, by (user id). meta/skills: {enabled,
+// synced_at, settings_url, groups [names, in order]}. The switches set which skills agents may use on this project;
+// they do not change the account. Agents sync the list from the account at each board check.
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const ago = (iso) => { if (!iso) return ''; const m = Math.round((Date.now() - Date.parse(iso)) / 60000); if (m < 1) return 'just now'; if (m < 60) return m + ' min ago'; const h = Math.round(m / 60); return h < 24 ? h + ' h ago' : Math.round(h / 24) + ' d ago'; };
+  let db = null, user = null, myId = null, canWrite = true, on = false, started = false, cfg = {}, skills = [], q = '';
+  const ui = (() => { try { return JSON.parse(localStorage.getItem('board-skills-ui') || '{}'); } catch { return {}; } })();
+  let show = ui.show || 'all';
+  const keep = () => { try { localStorage.setItem('board-skills-ui', JSON.stringify({ show, open: ui.open || [] })); } catch { /* storage off */ } };
+  const inPlay = (s) => s.in_play !== false;
+  const live = () => !!db && canWrite;
+  let toastTimer = 0;
+  const toast = (text) => { const t = $('toast'); if (!t) return; t.textContent = text; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 3200); };
+  const groups = () => {
+    const order = Array.isArray(cfg.groups) ? cfg.groups : [];
+    const all = [...new Set(skills.map((s) => s.group || 'Other'))];
+    return [...order.filter((g) => all.includes(g)), ...all.filter((g) => !order.includes(g)).sort()];
+  };
+  const visible = (s) => (show === 'all' || (show === 'on' ? inPlay(s) : !inPlay(s)))
+    && (!q || [s.name, s.group, s.desc, s.why].join(' ').toLowerCase().includes(q));
+
+  const row = (s) => `<div class="sk-row${inPlay(s) ? '' : ' off'}">
+    <button class="sw" type="button" role="switch" aria-checked="${inPlay(s)}" data-sk="${esc(s.id)}" aria-label="${esc(s.name)} in play on this project" ${live() ? '' : 'disabled'}></button>
+    <div><div class="sk-name">${esc(s.name)} ${s.account_enabled === false ? '<span class="tag stale">Off on your account</span>' : ''}</div>
+    ${s.desc ? `<p class="sk-desc">${esc(s.desc)}</p>` : ''}${s.why ? `<p class="sk-why">${esc(s.why)}</p>` : ''}</div></div>`;
+
+  const render = () => {
+    if (!on) return;
+    const n = skills.filter(inPlay).length;
+    $('v-skills').innerHTML = `Skills<span class="n">${n}/${skills.length}</span>`;
+    const url = /^https:\/\//.test(cfg.settings_url || '') ? cfg.settings_url : 'https://claude.ai/settings/capabilities';
+    $('sk-note').innerHTML = `<p><b>These switches set which skills agents use on this project.</b> Agents read them at every board check and leave a switched-off skill alone. They don't turn a skill off on your account; for that, use <a href="${esc(url)}" target="_blank" rel="noopener">Settings, Capabilities</a> on claude.ai.</p>`;
+    $('sk-sum').innerHTML = `<span><b>${n}</b>in play here</span><span><b>${skills.length - n}</b>off here</span><span class="${skills.some((s) => s.account_enabled === false) ? 'gap' : ''}"><b>${skills.filter((s) => s.account_enabled === false).length}</b>off on the account</span>${cfg.synced_at ? `<span>List synced from the account ${esc(ago(cfg.synced_at))}</span>` : ''}`;
+    for (const b of document.querySelectorAll('[data-skshow]')) b.setAttribute('aria-pressed', String(b.dataset.skshow === show));
+    if (!skills.length) { $('sk-list').innerHTML = '<p class="status">No skills yet. They appear here once the list is synced from the account.</p>'; return; }
+    const vis = skills.filter(visible);
+    const html = groups().map((g) => {
+      const all = skills.filter((s) => (s.group || 'Other') === g), list = vis.filter((s) => (s.group || 'Other') === g);
+      if (!list.length) return '';
+      const k = all.filter(inPlay).length, open = q || (ui.open || []).includes(g) ? 'open' : '';
+      return `<details class="sk-group" data-skg="${esc(g)}" ${open}><summary><h2>${esc(g)}</h2><span class="row"><span class="n">${k} of ${all.length} in play</span>
+        <button class="chip" type="button" data-skall="${esc(g)}" data-val="1" ${live() && k < all.length ? '' : 'disabled'}>All on</button>
+        <button class="chip" type="button" data-skall="${esc(g)}" data-val="0" ${live() && k > 0 ? '' : 'disabled'}>All off</button></span></summary>
+        <div class="sk-list">${list.sort((a, b) => String(a.name).localeCompare(String(b.name))).map(row).join('')}</div></details>`;
+    }).join('');
+    $('sk-list').innerHTML = html || '<p class="empty">Nothing matches.</p>';
+  };
+
+  const setMany = async (list, val) => {
+    const at = new Date().toISOString(), ids = list.filter((s) => inPlay(s) !== val).map((s) => s.id);
+    if (!ids.length || !live()) return;
+    skills = skills.map((s) => ids.includes(s.id) ? { ...s, in_play: val } : s); render();
+    try {
+      await Promise.all(ids.map((id) => db.collection('skills').doc(id).update({ in_play: val, updated: at, by: myId || null })));
+      toast(ids.length === 1 ? `${list.find((s) => s.id === ids[0]).name} ${val ? 'in play' : 'off'} on this project.` : `${ids.length} skills ${val ? 'in play' : 'off'} on this project.`);
+    } catch (e) {
+      if (e && e.code === 'invalid_argument') { canWrite = false; toast('You can read this board but not change it.'); } else toast('Not saved. Try again in a moment.');
+    }
+  };
+
+  document.addEventListener('click', (e) => {
+    if (!on) return;
+    const sw = e.target.closest('[data-sk]'); if (sw) { const s = skills.find((x) => x.id === sw.dataset.sk); if (s) setMany([s], !inPlay(s)); return; }
+    const al = e.target.closest('[data-skall]'); if (al) { e.preventDefault(); setMany(skills.filter((s) => (s.group || 'Other') === al.dataset.skall), al.dataset.val === '1'); return; }
+    const sh = e.target.closest('[data-skshow]'); if (sh) { show = sh.dataset.skshow; keep(); render(); }
+  });
+  document.addEventListener('toggle', (e) => {
+    const d = e.target; if (!d.matches || !d.matches('.sk-group') || q) return;
+    const o = new Set(ui.open || []); d.open ? o.add(d.dataset.skg) : o.delete(d.dataset.skg); ui.open = [...o]; keep();
+  }, true);
+  $('sk-q').addEventListener('input', (e) => { q = e.target.value.trim().toLowerCase(); render(); });
+
+  (async () => {
+    if (!window.claude || !window.claude.use) return;
+    db = await window.claude.use('db');
+    if (!db) return;
+    const start = async () => {
+      if (started) return; started = true;
+      try { user = await window.claude.use('user'); if (user) { myId = await user.id(); if (typeof user.can === 'function' && (await user.can('data.write')) === false) canWrite = false; } } catch { /* keep inputs */ }
+      db.collection('skills').onSnapshot((snap) => { skills = snap.docs.map((d) => ({ id: d.id, ...d.data() })); render(); },
+        () => { $('sk-list').innerHTML = '<p class="status">The skills stopped updating. Reload the page to reconnect.</p>'; });
+    };
+    db.collection('meta').onSnapshot((snap) => {
+      const m = snap.docs.find((d) => d.id === 'skills');
+      cfg = m ? m.data() : {};
+      on = !!cfg.enabled;
+      window.boardView.enable('skills', on);
+      if (!on) return;
+      start(); render();
+    }, () => {});
+  })();
+})();
+</script>
+<script>
+// Telemetry (optional). Off until the store holds meta/telemetry with enabled: true. meta/telemetry: {enabled,
+// sessions [{id, label}] (the sessions working on this project), budget_usd (optional)}. Collection `telemetry`, one doc
+// per snapshot of one session's own usage record: session, label, model, status, cost_usd, input_tokens, output_tokens,
+// cache_read_tokens, cache_write_tokens, context_used, context_max, rate_status, rate_type, resets_at (epoch seconds),
+// overage, at, source ("agent" when an agent logged it at a board check, "live" from Refresh live). Totals use each
+// session's latest snapshot. Refresh live reads the sessions through the viewer's Claude Code Remote connector.
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const ago = (iso) => { if (!iso) return ''; const m = Math.round((Date.now() - Date.parse(iso)) / 60000); if (m < 1) return 'just now'; if (m < 60) return m + ' min ago'; const h = Math.round(m / 60); return h < 24 ? h + ' h ago' : Math.round(h / 24) + ' d ago'; };
+  const when = (iso) => { try { return new Date(iso).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch { return String(iso || ''); } };
+  const num = (v) => typeof v === 'number' && isFinite(v);
+  const tok = (v) => !num(v) ? '–' : v >= 1e6 ? (v / 1e6).toFixed(v >= 1e7 ? 0 : 1) + 'M' : v >= 1e3 ? Math.round(v / 1e3) + 'k' : String(v);
+  const usd = (v) => !num(v) ? '–' : '$' + v.toFixed(2);
+  const SERVER = 'Claude Code Remote';
+  let db = null, mcp = null, canWrite = true, on = false, started = false, cfg = {}, snaps = [];
+
+  const latest = () => {
+    const by = {};
+    for (const x of snaps) if (x.session && (!by[x.session] || String(x.at) > String(by[x.session].at))) by[x.session] = x;
+    return by;
+  };
+  const sessions = () => {
+    const list = Array.isArray(cfg.sessions) ? cfg.sessions.filter((x) => x && x.id) : [];
+    const ids = new Set(list.map((x) => x.id));
+    for (const x of snaps) if (x.session && !ids.has(x.session)) { ids.add(x.session); list.push({ id: x.session, label: x.label || x.session }); }
+    return list;
+  };
+  const sum = (rows, f) => { const v = rows.map((r) => r[f]).filter(num); return v.length ? v.reduce((a, b) => a + b, 0) : null; };
+
+  const render = () => {
+    if (!on) return;
+    const L = latest(), ss = sessions(), rows = ss.map((x) => L[x.id]).filter(Boolean);
+    const cost = sum(rows, 'cost_usd');
+    $('v-telemetry').innerHTML = 'Telemetry' + (num(cost) ? `<span class="n">${usd(cost)}</span>` : '');
+    $('tl-note').innerHTML = `<p><b>Where these numbers come from.</b> <i>Live</i> rows were read from each session's own usage record by this page. <i>Agent</i> rows were copied from the same record by an agent at a board check, so they are only as accurate as that copy. Sessions found only in snapshots are counted too. <b>A session in the middle of a turn reports no usage until the turn ends</b>, so spend from turns still running is not in these totals and the budget cap can't see it.</p>`;
+    const busiest = rows.filter((r) => num(r.context_used) && num(r.context_max) && r.context_max > 0).sort((a, b) => b.context_used / b.context_max - a.context_used / a.context_max)[0];
+    const newest = [...rows].sort((a, b) => String(b.at).localeCompare(String(a.at)))[0];
+    const rate = newest && newest.rate_status, budget = num(cfg.budget_usd) ? cfg.budget_usd : null;
+    const fill = busiest ? busiest.context_used / busiest.context_max : null;
+    $('tl-tiles').innerHTML = [
+      `<div class="tl-tile${budget && num(cost) && cost > budget ? ' bad' : ''}"><span>Cost so far</span><b>${usd(cost)}</b><small>${budget ? 'of a ' + usd(budget) + ' budget' : `${rows.length} of ${ss.length} sessions logged`}</small></div>`,
+      `<div class="tl-tile"><span>Output tokens</span><b>${tok(sum(rows, 'output_tokens'))}</b><small>written by the models</small></div>`,
+      `<div class="tl-tile"><span>Cache reads</span><b>${tok(sum(rows, 'cache_read_tokens'))}</b><small>context re-read each turn</small></div>`,
+      `<div class="tl-tile"><span>Fresh input</span><b>${tok((sum(rows, 'input_tokens') || 0) + (sum(rows, 'cache_write_tokens') || 0) || null)}</b><small>input plus cache writes</small></div>`,
+      `<div class="tl-tile${fill != null && fill > .75 ? ' warn' : ''}"><span>Fullest context</span><b>${fill == null ? '–' : Math.round(fill * 100) + '%'}</b><small>${busiest ? esc(busiest.label || busiest.session) : 'no reading yet'}</small></div>`,
+      `<div class="tl-tile${rate && rate !== 'allowed' ? ' bad' : ''}"><span>Rate limit</span><b>${!rate ? '–' : rate === 'allowed' ? 'OK' : esc(rate)}</b><small>${newest && num(newest.resets_at) ? esc(String(newest.rate_type || '').replace(/_/g, ' ')) + ' window resets ' + esc(when(new Date(newest.resets_at * 1000).toISOString())) : ''}${newest && newest.overage ? ' · using overage' : ''}</small></div>`,
+    ].join('');
+    const maxCost = Math.max(0, ...rows.map((r) => r.cost_usd).filter(num));
+    $('tl-rows').innerHTML = ss.length ? ss.map((x) => {
+      const r = L[x.id];
+      if (!r) return `<tr><td>${esc(x.label || x.id)}</td><td colspan="8">No snapshot yet.</td></tr>`;
+      const f = num(r.context_used) && num(r.context_max) && r.context_max ? r.context_used / r.context_max : null;
+      return `<tr><td>${esc(x.label || r.label || x.id)}</td><td>${esc(r.model || '–')}</td>
+        <td class="num"><span class="tl-bar"><i style="width:${maxCost && num(r.cost_usd) ? Math.round(r.cost_usd / maxCost * 100) : 0}%"></i></span>${usd(r.cost_usd)}</td>
+        <td class="num">${tok(r.output_tokens)}</td><td class="num">${tok(r.input_tokens)}</td><td class="num">${tok(r.cache_read_tokens)}</td><td class="num">${tok(r.cache_write_tokens)}</td>
+        <td><span class="tl-bar${f > .9 ? ' full' : f > .75 ? ' hot' : ''}"><i style="width:${f == null ? 0 : Math.round(f * 100)}%"></i></span>${f == null ? '–' : `${tok(r.context_used)} of ${tok(r.context_max)}`}</td>
+        <td>${esc(ago(r.at))} <span class="tag" title="${r.source === 'live' ? 'Read by this page from the usage record' : 'Copied by an agent from the usage record'}">${r.source === 'live' ? 'Live' : 'Agent'}</span>${r.status === 'running' && !num(r.cost_usd) ? ' <span class="tag stale">mid-turn, no usage yet</span>' : ''}</td></tr>`;
+    }).join('') : '<tr><td colspan="9">No sessions listed yet.</td></tr>';
+    const hist = [...snaps].sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 12);
+    $('tl-hist').innerHTML = hist.length ? hist.map((x) => `<li><time>${esc(when(x.at))}</time>${esc(x.label || x.session)} · ${usd(x.cost_usd)} · ${tok(x.output_tokens)} out${x.source === 'live' ? ' · live' : ''}</li>`).join('') : '<li class="muted-note">No snapshots yet.</li>';
+  };
+
+  // The session record comes back as JSON, sometimes as text around it; read only the fields we show.
+  const parse = (payload, id) => {
+    let p = payload;
+    if (typeof p === 'string') { const i = p.indexOf('{'), j = p.lastIndexOf('}'); if (i < 0 || j < i) return null; try { p = JSON.parse(p.slice(i, j + 1)); } catch { return null; } }
+    const c = p && typeof p === 'object' ? (p.ccr || p) : null;
+    if (!c) return null;
+    const em = c.external_metadata || {}, u = em.usage || {}, cu = em.context_usage || {}, rl = em.rate_limit_info || {};
+    const n = (v) => num(v) ? v : null;
+    return { session: c.id || id, title: typeof c.title === 'string' ? c.title.slice(0, 120) : null, model: String(em.last_served_model || (c.session_context || {}).model || '').slice(0, 60) || null,
+      status: typeof c.status_bucket === 'string' ? c.status_bucket.replace('SESSION_STATUS_BUCKET_', '').toLowerCase() : null,
+      cost_usd: n(u.cost_usd), input_tokens: n(u.input_tokens), output_tokens: n(u.output_tokens), cache_read_tokens: n(u.cache_read_tokens), cache_write_tokens: n(u.cache_write_tokens),
+      context_used: n(cu.used_tokens), context_max: n(cu.max_tokens), rate_status: typeof rl.status === 'string' ? rl.status : null, rate_type: typeof rl.rateLimitType === 'string' ? rl.rateLimitType : null,
+      resets_at: n(rl.resetsAt), overage: rl.isUsingOverage === true };
+  };
+
+  const msg = (cls, text) => { const m = $('tl-msg'); m.className = cls; m.textContent = text; };
+  const why = (e) => {
+    const c = e && e.code;
+    if (c === 'needs_reauth') return `Reconnect ${SERVER} in claude.ai Settings, Connectors, then try again.`;
+    if (c === 'server_not_connected' || c === 'server_not_found' || c === 'selection_required') return `Add ${SERVER} in claude.ai Settings, Connectors, to read sessions live. Agent snapshots still show.`;
+    if (c === 'not_in_manifest' || c === 'approval_required' || c === 'consent_required') return `Allow ${SERVER} for this board when asked, then press Refresh live again.`;
+    if (c === 'blocked_by_policy') return 'Your organization blocks reading sessions from here. Agent snapshots still show.';
+    if (c === 'tool_error') return 'A session could not be read. It may be archived or belong to someone else.';
+    if (c === 'not_granted' || c === 'capability_disabled' || c === 'capability_removed') return 'Live reading is not available in this view. Agent snapshots still show.';
+    return 'Not refreshed. Try again in a moment.';
+  };
+  const refresh = async () => {
+    const ss = sessions(); if (!ss.length || !mcp) return;
+    const b = $('tl-live'); b.disabled = true; msg('', 'Reading ' + ss.length + ' sessions…');
+    let ok = 0, err = null;
+    for (const x of ss) {
+      try {
+        const res = await mcp.callTool(SERVER, 'get_session', { session_id: x.id }, { cache: false });
+        const r = parse(res && res.payload !== undefined ? res.payload : res, x.id);
+        if (!r) continue;
+        const at = new Date().toISOString(), doc = { ...r, session: x.id, label: x.label || r.title || x.id, at, source: 'live' };
+        snaps = [...snaps, doc]; ok++;
+        if (canWrite) { try { await db.collection('telemetry').doc(x.id + '-' + Date.now()).set(doc); } catch (e) { if (e && e.code === 'invalid_argument') canWrite = false; } }
+      } catch (e) { err = e; if (e && ['needs_reauth', 'server_not_connected', 'server_not_found', 'not_in_manifest', 'approval_required', 'consent_required', 'blocked_by_policy', 'not_granted', 'capability_disabled', 'capability_removed', 'selection_required'].includes(e.code)) break; }
+    }
+    b.disabled = false; render();
+    if (ok && !err) msg('saved', `Read ${ok} session${ok > 1 ? 's' : ''} just now.`);
+    else if (ok) msg('err', `Read ${ok} of ${ss.length}. ${why(err)}`);
+    else msg('err', err ? why(err) : 'Nothing came back for these sessions.');
+  };
+  $('tl-live').addEventListener('click', refresh);
+
+  (async () => {
+    if (!window.claude || !window.claude.use) return;
+    db = await window.claude.use('db');
+    if (!db) return;
+    const start = async () => {
+      if (started) return; started = true;
+      try { const user = await window.claude.use('user'); if (user && typeof user.can === 'function' && (await user.can('data.write')) === false) canWrite = false; } catch { /* keep */ }
+      window.claude.use('mcp').then((m) => { mcp = m; $('tl-live').hidden = !mcp; render(); }).catch(() => {});
+      db.collection('telemetry').onSnapshot((snap) => { snaps = snap.docs.map((d) => ({ id: d.id, ...d.data() })); render(); },
+        () => { $('tl-rows').innerHTML = '<tr><td colspan="9">Telemetry stopped updating. Reload the page to reconnect.</td></tr>'; });
+    };
+    db.collection('meta').onSnapshot((snap) => {
+      const m = snap.docs.find((d) => d.id === 'telemetry');
+      cfg = m ? m.data() : {};
+      on = !!cfg.enabled;
+      window.boardView.enable('telemetry', on);
+      if (!on) return;
+      start(); render();
+    }, () => {});
+  })();
+})();
+</script>
+<script>
+// Stop-all and budget cap. meta/control: {paused, reason, at, uid, budget_usd}. Stop all sets paused and, where the
+// viewer has the Claude Code Remote connector, interrupts the running turn of every session in meta/telemetry.sessions plus any session seen only in snapshots.
+// Agents check meta/control before every step and stop while paused or once the logged cost reaches budget_usd. The page
+// also pauses on its own when it sees the cost reach the cap. Pausing stops agents by the working rule, not by force:
+// a session that does not read the board is only stopped by the interrupt.
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const ago = (iso) => { if (!iso) return ''; const m = Math.round((Date.now() - Date.parse(iso)) / 60000); if (m < 1) return 'just now'; if (m < 60) return m + ' min ago'; const h = Math.round(m / 60); return h < 24 ? h + ' h ago' : Math.round(h / 24) + ' d ago'; };
+  const num = (v) => typeof v === 'number' && isFinite(v);
+  const usd = (v) => '$' + v.toFixed(2);
+  let db = null, mcp = null, myId = null, canWrite = true, ctl = {}, listed = [], snaps = [], tks = [], busy = false, autoDone = false;
+  // Stop covers every session the board counts: the listed ones plus any seen only in snapshots.
+  const allSessions = () => {
+    const out = [...listed], ids = new Set(listed.map((x) => x.id));
+    for (const x of snaps) if (x.session && !ids.has(x.session)) { ids.add(x.session); out.push({ id: x.session, label: x.label || x.session }); }
+    return out;
+  };
+  let toastTimer = 0;
+  const toast = (text) => { const t = $('toast'); if (!t) return; t.textContent = text; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 4000); };
+  const cost = () => {
+    const by = {};
+    for (const x of snaps) if (x.session && num(x.cost_usd) && (!by[x.session] || String(x.at) > String(by[x.session].at))) by[x.session] = x;
+    const v = Object.values(by).map((x) => x.cost_usd);
+    return v.length ? v.reduce((a, b) => a + b, 0) : null;
+  };
+  const over = () => { const c = cost(); return num(ctl.budget_usd) && num(c) && c >= ctl.budget_usd; };
+  const capLive = () => over() && ctl.cap_ack !== ctl.budget_usd;
+
+  const render = () => {
+    if (!db) return;
+    const c = cost(), b = num(ctl.budget_usd) ? ctl.budget_usd : null;
+    $('ctl').hidden = false;
+    $('ctl').innerHTML = `<span class="budget${over() ? ' over' : ''}">Spent <b>${num(c) ? usd(c) : '–'}</b>${b != null ? ` of <b>${usd(b)}</b> cap` : ' · no cap'}</span>
+      ${canWrite ? `<button class="chip" type="button" id="ctl-budget">${b != null ? 'Change cap' : 'Set a cap'}</button>` : ''}
+      ${canWrite ? (ctl.paused ? '<button class="btn go" type="button" id="ctl-go">Resume agents</button>' : '<button class="btn stop" type="button" id="ctl-stop">Stop all agents</button>') : ''}`;
+    const h = $('halt');
+    if (ctl.paused) {
+      const acks = ctl.acks && typeof ctl.acks === 'object' ? Object.entries(ctl.acks).filter(([, a]) => a && a.at && (!ctl.at || String(a.at) >= String(ctl.at))) : [];
+      const after = ctl.at ? tks.filter((t) => t.updated && String(t.updated) > String(ctl.at)) : [];
+      h.hidden = false;
+      h.innerHTML = `Stop is on${ctl.at ? ' since ' + esc(ago(ctl.at)) : ''}.<span>${esc(ctl.reason || 'Stopped from the board.')} Running turns were interrupted where the board could reach them. After that, agents stay stopped only if they follow the board rule; the board can't block their writes.</span>`
+        + `<span>${acks.length ? 'Confirmed stopped: ' + acks.map(([k, a]) => esc(a.label || k)).join(', ') + '.' : 'No agent has confirmed it stopped yet.'}</span>`
+        + (after.length ? `<span><b>Changed after Stop:</b> ${after.map((t) => esc(t.code || t.id)).join(', ')}. Check these.</span>` : '');
+    }
+    else if (capLive()) { h.hidden = false; h.innerHTML = `The budget cap is reached.<span>Logged spend is ${usd(c)} against a ${usd(b)} cap. Spend from turns still running isn't counted until they end. Agents that follow the board rule stop at the cap; raise it or resume to go on.</span>`; }
+    else h.hidden = true;
+  };
+
+  const save = async (patch) => {
+    if (!db || !canWrite) return false;
+    try { await db.collection('meta').doc('control').set({ ...ctl, ...patch }); return true; }
+    catch (e) { if (e && e.code === 'invalid_argument') canWrite = false; toast(canWrite ? 'Not saved. Try again in a moment.' : 'You can read this board but not change it.'); render(); return false; }
+  };
+  const interruptAll = async () => {
+    const ss = allSessions();
+    if (!mcp || !ss.length) return { n: 0, of: ss.length, failed: [], none: true };
+    let n = 0; const failed = [];
+    for (let i = 0; i < ss.length; i++) {
+      const s = ss[i];
+      try { await mcp.callTool('Claude Code Remote', 'interrupt_session', { session_id: s.id }, { cache: false }); n++; }
+      catch (e) { failed.push(s.label || s.id); if (e && !['tool_error', 'server_unavailable', 'upstream_error'].includes(e.code)) { failed.push(...ss.slice(i + 1).map((x) => x.label || x.id)); break; } }
+    }
+    return { n, of: ss.length, failed };
+  };
+  const stop = async (reason) => {
+    if (busy) return; busy = true;
+    const ok = await save({ paused: true, reason, at: new Date().toISOString(), uid: myId || null });
+    if (ok) {
+      const r = await interruptAll();
+      toast(r.none ? 'Stop is on. No running turn could be interrupted from here; agents that follow the board rule stop at their next step.'
+        : `Stop is on. Interrupted ${r.n} of ${r.of} sessions.${r.failed.length ? ' Could not interrupt: ' + r.failed.join(', ') + '.' : ''}`);
+    }
+    busy = false;
+  };
+  document.addEventListener('click', async (e) => {
+    if (e.target.id === 'ctl-stop') stop('Stopped from the board.');
+    else if (e.target.id === 'ctl-go') { const past = over(); if (await save({ paused: false, reason: '', at: new Date().toISOString(), uid: myId || null, cap_ack: past ? ctl.budget_usd : null })) { toast(past ? 'Agents can go on past this cap. Raise it to set a new limit.' : 'Agents can go on.'); } }
+    else if (e.target.id === 'ctl-budget') {
+      const cur = num(ctl.budget_usd) ? String(ctl.budget_usd) : '';
+      const box = document.createElement('span'); box.className = 'row';
+      box.innerHTML = `<input class="qsel" id="ctl-cap" inputmode="decimal" aria-label="Budget cap in dollars" placeholder="Cap in $" value="${esc(cur)}" style="width:7em"><button class="chip" type="button" id="ctl-cap-save">Save</button>`;
+      e.target.replaceWith(box); $('ctl-cap').focus();
+    } else if (e.target.id === 'ctl-cap-save') {
+      const v = $('ctl-cap').value.trim().replace(/^\$/, '');
+      const n = v === '' ? null : Number(v);
+      if (v !== '' && !(n > 0)) { toast('Write the cap as a number of dollars, or leave it empty for no cap.'); return; }
+      if (await save({ budget_usd: n })) toast(n == null ? 'No cap.' : 'Cap set to ' + usd(n) + '.');
+    }
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'ctl-cap') $('ctl-cap-save').click(); });
+
+  const check = () => { render(); if (capLive() && !ctl.paused && canWrite && autoDone !== ctl.budget_usd) { autoDone = ctl.budget_usd; stop('The budget cap was reached.'); } };
+  (async () => {
+    if (!window.claude || !window.claude.use) return;
+    db = await window.claude.use('db');
+    if (!db) return;
+    try { const user = await window.claude.use('user'); if (user) { myId = await user.id(); if (typeof user.can === 'function' && (await user.can('data.write')) === false) canWrite = false; } } catch { /* keep */ }
+    window.claude.use('mcp').then((m) => { mcp = m; }).catch(() => {});
+    db.collection('meta').onSnapshot((snap) => {
+      const c = snap.docs.find((d) => d.id === 'control'), t = snap.docs.find((d) => d.id === 'telemetry');
+      ctl = c ? c.data() : {};
+      listed = t && Array.isArray(t.data().sessions) ? t.data().sessions.filter((x) => x && x.id) : [];
+      check();
+    }, () => {});
+    db.collection('telemetry').onSnapshot((snap) => { snaps = snap.docs.map((d) => d.data()); check(); }, () => {});
+    db.collection('tickets').onSnapshot((snap) => { tks = snap.docs.map((d) => ({ id: d.id, ...d.data() })); render(); }, () => {});
+  })();
+})();
+</script>
+<script>
+// Inbox. Always on. One ranked list of what waits on the user: open docs in the collection `inbox` plus every ticket that
+// needs a call. An inbox doc: kind (conflict | check | confidence | question), title, detail, blocking (3 blocks work now,
+// 2 blocks it soon, 1 can wait), ticket (id), sides [{by, says}] for a conflict, confidence (0 to 1), evidence [],
+// source (who raised it), at, status (open | answered), answer {pick, note, at, uid}. Agents read answers at the next check.
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const ago = (iso) => { if (!iso) return ''; const m = Math.round((Date.now() - Date.parse(iso)) / 60000); if (m < 1) return 'just now'; if (m < 60) return m + ' min ago'; const h = Math.round(m / 60); return h < 24 ? h + ' h ago' : Math.round(h / 24) + ' d ago'; };
+  const KIND = { conflict: 'Models disagree', check: 'Check failed', confidence: 'Low confidence', question: 'Question', handoff: 'Handed to you', call: 'Needs your call' };
+  const BLOCK = { 3: 'Blocks work now', 2: 'Blocks work soon', 1: 'Can wait' };
+  let db = null, myId = null, canWrite = true, items = [], tickets = [], show = 'open', drafts = {};
+  const needsCall = (t) => t.rec && t.rec.label && !t.decision && t.lane !== 'released';
+  const tk = (id) => tickets.find((t) => t.id === id);
+  const all = () => {
+    const calls = tickets.filter(needsCall).map((t) => ({ id: 'call:' + t.id, kind: 'call', title: `${t.code} ${t.title}`, detail: t.rec.label + (t.rec.why ? '. ' + t.rec.why : ''), blocking: t.priority === 'P0' ? 3 : t.priority === 'P1' ? 2 : 1, ticket: t.id, at: t.updated, status: 'open', virtual: true }));
+    return [...items, ...calls];
+  };
+  const rank = (a, b) => (b.blocking || 1) - (a.blocking || 1) || String(a.at || '').localeCompare(String(b.at || ''));
+
+  const row = (x) => {
+    const t = x.ticket && tk(x.ticket), done = x.status === 'answered', b = Math.min(3, Math.max(1, x.blocking || 1));
+    const sides = Array.isArray(x.sides) ? x.sides : [];
+    const a = x.answer || {};
+    return `<article class="ib-item b${b}${done ? ' done' : ''}" id="ib-${esc(x.id)}">
+      <div class="ib-top"><span class="tag k-${esc(x.kind)}">${esc(KIND[x.kind] || x.kind)}</span><h3>${esc(x.title)}</h3><span class="tag">${esc(BLOCK[b])}</span>${num(x.confidence) ? `<span class="tag">${Math.round(x.confidence * 100)}% sure</span>` : ''}</div>
+      ${x.detail ? `<p class="ib-detail">${esc(x.detail)}</p>` : ''}
+      ${sides.length ? `<div class="ib-sides">${sides.map((s, i) => `<div class="ib-side"><b>${esc(s.by || 'Side ' + (i + 1))}</b><span>${esc(s.says)}</span></div>`).join('')}</div>` : ''}
+      ${Array.isArray(x.evidence) && x.evidence.length ? `<p class="ib-ev">Evidence: ${esc(x.evidence.join('; '))}</p>` : ''}
+      <p class="ib-ev">${x.source ? 'Raised by ' + esc(x.source) + ' · ' : ''}${esc(ago(x.at))}${t ? ` · <a href="#" data-ibticket="${esc(t.id)}">${esc(t.code)}</a>` : ''}</p>
+      ${done ? `<p class="verdict">Answered: ${esc(a.pick === 'own' || !a.pick ? 'own direction' : a.pick)}${a.note ? '. ' + esc(a.note) : ''}</p>`
+        : x.virtual ? `<div class="row"><button class="btn callbtn" type="button" data-ibticket="${esc(x.ticket)}">Make the call</button></div>`
+        : `<div class="ib-act">${sides.length ? `<div class="row">${sides.map((s, i) => `<button class="btn ghost" type="button" data-ibpick="${esc(x.id)}" data-val="${esc(s.by || 'Side ' + (i + 1))}" ${canWrite ? '' : 'disabled'}>Go with ${esc(s.by || 'side ' + (i + 1))}</button>`).join('')}</div>` : ''}
+          <textarea data-ibnote="${esc(x.id)}" placeholder="${sides.length ? 'Or write your own answer, or add a note' : 'Your answer'}" aria-label="Your answer to ${esc(x.title)}">${esc(drafts[x.id] || '')}</textarea>
+          <div class="row"><button class="btn" type="button" data-ibsave="${esc(x.id)}" ${canWrite ? '' : 'disabled'}>Answer</button><span id="ibm-${esc(x.id)}" aria-live="polite"></span></div></div>`}
+    </article>`;
+  };
+  const num = (v) => typeof v === 'number' && isFinite(v);
+  const render = () => {
+    if (document.activeElement && document.activeElement.matches && document.activeElement.matches('[data-ibnote]')) return;
+    const list = all(), open = list.filter((x) => x.status !== 'answered').sort(rank), done = list.filter((x) => x.status === 'answered').sort((a, b) => String((b.answer || {}).at || '').localeCompare(String((a.answer || {}).at || '')));
+    const blocking = open.filter((x) => (x.blocking || 1) >= 3).length;
+    $('v-inbox').innerHTML = 'Inbox' + (open.length ? `<span class="n">${open.length}${blocking ? ' · ' + blocking + ' blocking' : ''}</span>` : '');
+    for (const b of document.querySelectorAll('[data-ibshow]')) b.setAttribute('aria-pressed', String(b.dataset.ibshow === show));
+    const shown = show === 'open' ? open : done;
+    $('ib-list').innerHTML = shown.length ? shown.map(row).join('') : `<p class="status">${show === 'open' ? 'Nothing is waiting on you.' : 'Nothing answered yet.'}</p>`;
+  };
+  const answer = async (id, pick) => {
+    const x = items.find((y) => y.id === id); if (!x || !db) return;
+    const note = (drafts[id] || '').trim(), m = $('ibm-' + id);
+    if (!pick && !note) { if (m) { m.className = 'err'; m.textContent = 'Write an answer first.'; } return; }
+    try {
+      await db.collection('inbox').doc(id).update({ status: 'answered', answer: { pick: pick || 'own', note, at: new Date().toISOString(), uid: myId || null } });
+      delete drafts[id];
+      const t = $('toast'); if (t) { t.textContent = 'Answered. Agents pick it up at their next check.'; t.hidden = false; setTimeout(() => { t.hidden = true; }, 3200); }
+    } catch (e) { if (m) { m.className = 'err'; m.textContent = e && e.code === 'invalid_argument' ? 'You can read this board but not change it.' : 'Not saved. Try again in a moment.'; } }
+  };
+  document.addEventListener('input', (e) => { const n = e.target.closest('[data-ibnote]'); if (n) drafts[n.dataset.ibnote] = n.value; });
+  document.addEventListener('focusout', (e) => { if (e.target.matches && e.target.matches('[data-ibnote]')) setTimeout(() => { if (!document.activeElement || !document.activeElement.matches || !document.activeElement.matches('[data-ibnote],[data-ibsave],[data-ibpick]')) render(); }, 200); });
+  document.addEventListener('click', (e) => {
+    const sh = e.target.closest('[data-ibshow]'); if (sh) { show = sh.dataset.ibshow; render(); return; }
+    const pk = e.target.closest('[data-ibpick]'); if (pk) { answer(pk.dataset.ibpick, pk.dataset.val); return; }
+    const sv = e.target.closest('[data-ibsave]'); if (sv) { answer(sv.dataset.ibsave, null); return; }
+    const go = e.target.closest('[data-ibticket]'); if (go) { e.preventDefault(); const c = $('card-' + go.dataset.ibticket); if (c) c.click(); }
+  });
+  (async () => {
+    if (!window.claude || !window.claude.use) return;
+    db = await window.claude.use('db');
+    if (!db) { $('ib-list').innerHTML = '<p class="status">The inbox loads when you open the board signed in to claude.ai.</p>'; return; }
+    try { const user = await window.claude.use('user'); if (user) { myId = await user.id(); if (typeof user.can === 'function' && (await user.can('data.write')) === false) canWrite = false; } } catch { /* keep */ }
+    db.collection('inbox').onSnapshot((snap) => { items = snap.docs.map((d) => ({ id: d.id, ...d.data() })); render(); }, () => { $('ib-list').innerHTML = '<p class="status">The inbox stopped updating. Reload the page to reconnect.</p>'; });
+    db.collection('tickets').onSnapshot((snap) => { tickets = snap.docs.map((d) => ({ id: d.id, ...d.data() })); render(); }, () => {});
+  })();
+})();
+</script>
+<!-- board-modules:start v1 -->
+<style>
+/* Board modules: any skill can show up as its own tab by writing data only (no page change).
+   A doc in `modules` declares the tab; docs in `module_records` fill it. Skill run records in `skill_runs` get a Runs tab. */
+.md-view { display: grid; gap: 14px; min-width: 0; }
+.md-status { font-size: .9rem; }
+.md-status b { font-weight: 700; }
+.md-filter { display: flex; flex-wrap: wrap; gap: 6px; }
+.md-list { display: grid; gap: 8px; min-width: 0; }
+.md-rec { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 8px; padding: 10px 14px; display: grid; gap: 6px; min-width: 0; }
+.md-rec.s-ok { border-left-color: var(--ok); } .md-rec.s-warn, .md-rec.s-pending { border-left-color: var(--warn); }
+.md-rec.s-fail, .md-rec.s-blocked { border-left-color: var(--call); } .md-rec.s-info { border-left-color: var(--ink); }
+.md-top { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; }
+.md-top h3 { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
+.md-sum { font-size: .9rem; max-width: 80ch; overflow-wrap: anywhere; }
+.md-gates { font: 500 .78rem var(--mono); color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.md-gates .f { color: var(--call); }
+.md-ev { font-size: .82rem; display: flex; flex-wrap: wrap; gap: 4px 12px; overflow-wrap: anywhere; }
+.md-meta { font: 500 .74rem var(--mono); color: var(--muted); }
+.tag.st-ok { background: var(--okbg); color: var(--ok); } .tag.st-warn, .tag.st-pending { background: var(--warnbg); color: var(--warn); }
+.tag.st-fail, .tag.st-blocked, .tag.needs-you { background: var(--callbg); color: var(--call); } .tag.st-info { background: var(--inkbg); color: var(--ink); }
+.md-runs td { white-space: normal; }
+</style>
+<script>
+// Board modules. A skill that finds a board shows its work here by writing data; without a board it runs exactly as before.
+// modules/<id>: {label, skill, order, about, how_to_run, enabled (default true), status: {state, at, by, summary, run_id} | null}
+// module_records/<id>: {module, title, state (ok|warn|fail|blocked|pending|info), summary, fields {k: v}, gates [{name, result,
+//   checked, failed}], evidence [{label, url}], needs_person, ticket, at, by, run_id, order}
+// skill_runs/<run_id>: one run record per skill use (see the dev-board skill). Shown on a Runs tab once any exist.
+// The page only displays what agents wrote. It never runs a skill and never reads files in a repo.
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const ago = (iso) => { if (!iso) return ''; const m = Math.round((Date.now() - Date.parse(iso)) / 60000); if (isNaN(m)) return ''; if (m < 1) return 'just now'; if (m < 60) return m + ' min ago'; const h = Math.round(m / 60); return h < 24 ? h + ' h ago' : Math.round(h / 24) + ' d ago'; };
+  const safeUrl = (u) => /^https:\/\//i.test(String(u || '')) ? String(u) : null;
+  const ST = { ok: 'OK', warn: 'Warning', fail: 'Failed', blocked: 'Blocked', pending: 'Pending', info: 'Info' };
+  const st = (s) => ST[s] ? s : 'info';
+  const idOk = (id) => /^[a-z][a-z0-9-]{0,30}$/.test(id) && id !== 'runs';
+  let mods = [], recs = [], runs = [], filt = {};
+  const made = new Set();
+  const wrap = document.querySelector('.wrap');
+  const ensure = (name, label) => {
+    if (made.has(name) || !window.boardView || !wrap) return made.has(name);
+    const sec = document.createElement('section'); sec.id = name + '-view'; sec.className = 'md-view'; sec.hidden = true;
+    const foot = wrap.querySelector(':scope > .foot'); wrap.insertBefore(sec, foot || null);
+    if (!window.boardView.register(name, label)) { sec.remove(); return false; }
+    made.add(name); return true;
+  };
+  const recHtml = (r) => {
+    const g = Array.isArray(r.gates) ? r.gates : [], ev = Array.isArray(r.evidence) ? r.evidence : [];
+    const f = r.fields && typeof r.fields === 'object' ? Object.entries(r.fields).slice(0, 12) : [];
+    return `<article class="md-rec s-${st(r.state)}">
+      <div class="md-top"><h3>${esc(r.title || r.id)}</h3><span class="tag st-${st(r.state)}">${ST[st(r.state)]}</span>${r.needs_person ? '<span class="tag needs-you">Needs you</span>' : ''}${r.ticket ? `<span class="tag">${esc(r.ticket)}</span>` : ''}</div>
+      ${r.summary ? `<p class="md-sum">${esc(r.summary)}</p>` : ''}
+      ${f.length ? `<dl class="facts">${f.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(typeof v === 'object' ? JSON.stringify(v) : v)}</dd>`).join('')}</dl>` : ''}
+      ${g.length ? `<div class="md-gates">${g.map((x) => `<span class="${x.result === 'fail' ? 'f' : ''}">${esc(x.name)}: ${esc(x.result || '')}${Number.isFinite(x.checked) ? ` (${Number.isFinite(x.failed) ? x.failed + ' of ' : ''}${x.checked})` : ''}</span>`).join('')}</div>` : ''}
+      ${ev.length ? `<div class="md-ev">${ev.map((e) => safeUrl(e.url) ? `<a href="${esc(safeUrl(e.url))}" target="_blank" rel="noopener">${esc(e.label || e.url)}</a>` : `<span>${esc(e.label || e.url || '')}</span>`).join('')}</div>` : ''}
+      <div class="md-meta">${esc([r.by, ago(r.at), r.run_id].filter(Boolean).join(' · '))}</div>
+    </article>`;
+  };
+  const renderMod = (m) => {
+    const name = 'm-' + m.id, sec = $(name + '-view'); if (!sec) return;
+    const mine = recs.filter((r) => r.module === m.id).sort((a, b) => (+a.order || 0) - (+b.order || 0) || String(b.at || '').localeCompare(String(a.at || '')));
+    const counts = {}; for (const r of mine) counts[st(r.state)] = (counts[st(r.state)] || 0) + 1;
+    const want = filt[m.id] || 'all', shown = want === 'all' ? mine : want === 'you' ? mine.filter((r) => r.needs_person) : mine.filter((r) => st(r.state) === want);
+    const s = m.status;
+    sec.innerHTML = `${m.about ? `<p class="foot" style="margin:0">${esc(m.about)}</p>` : ''}
+      <div class="v-note md-status">${s && s.at ? `<p><b>Last run ${esc(ago(s.at))}</b>${s.by ? ' by ' + esc(s.by) : ''}${s.state ? ` · <span class="tag st-${st(s.state)}">${ST[st(s.state)]}</span>` : ''}</p>${s.summary ? `<p>${esc(s.summary)}</p>` : ''}`
+        : `<p><b>Not run yet${m.skill ? ' (' + esc(m.skill) + ')' : ''}.</b> Nothing here is a result until a run writes it.</p>${m.how_to_run ? `<p>${esc(m.how_to_run)}</p>` : ''}`}
+        <p>This tab shows what the skill reported, with its time and author. It is not a live feed.</p></div>
+      ${mine.length ? `<div class="md-filter" role="group" aria-label="Show">${[['all', 'All', mine.length], ['you', 'Needs you', mine.filter((r) => r.needs_person).length], ...Object.keys(ST).filter((k) => counts[k]).map((k) => [k, ST[k], counts[k]])].map(([k, l, n]) => `<button class="chip" type="button" data-mdf="${esc(m.id)}:${k}" aria-pressed="${want === k}">${l} ${n}</button>`).join('')}</div>` : ''}
+      <div class="md-list">${shown.length ? shown.map(recHtml).join('') : `<p class="empty">${mine.length ? 'Nothing matches.' : 'No records yet.'}</p>`}</div>`;
+    const tab = $('v-' + name); if (tab) { const need = mine.filter((r) => r.needs_person).length; tab.innerHTML = esc(m.label || m.id) + (need ? `<span class="n">${need}</span>` : ''); }
+  };
+  const renderRuns = () => {
+    const sec = $('m-runs-view'); if (!sec) return;
+    const rows = [...runs].sort((a, b) => String(b.started_at || b.at || '').localeCompare(String(a.started_at || a.at || ''))).slice(0, 50);
+    const tokTxt = (r) => { const t = r.tokens; if (!t || !t.source || t.source === 'none') return '–'; const n = ['input', 'output'].map((k) => Number.isFinite(t[k]) ? t[k] : null); return (n[0] == null && n[1] == null) ? '–' : `${n[0] ?? '–'} in / ${n[1] ?? '–'} out (${esc(t.source)})`; };
+    sec.innerHTML = `<div class="v-note"><p><b>One row per skill run, as each skill reported it.</b> Tokens and cost show only when the runner reported them, with where they came from; a dash means not reported, never zero.</p></div>
+      <div class="tl-wrap"><table class="tl-table md-runs"><thead><tr><th>Skill</th><th>Outcome</th><th>Summary</th><th>Checks</th><th>To a person</th><th>Model</th><th>Tokens</th><th>When</th></tr></thead><tbody>${rows.map((r) => {
+        const g = Array.isArray(r.gates) ? r.gates : [], fails = g.filter((x) => x.result === 'fail').length;
+        return `<tr><td>${esc(r.skill)}</td><td><span class="tag st-${r.outcome === 'ok' ? 'ok' : r.outcome === 'failed' ? 'fail' : r.outcome === 'blocked' ? 'blocked' : 'info'}">${esc(r.outcome || '–')}</span></td><td>${esc(r.summary || '')}</td><td>${g.length ? `${g.length - fails} pass, ${fails} fail` : '–'}</td><td>${Array.isArray(r.handoffs) ? r.handoffs.length : '–'}</td><td>${esc(r.model || '–')}</td><td>${tokTxt(r)}</td><td>${esc(ago(r.ended_at || r.started_at || r.at))}</td></tr>`;
+      }).join('')}</tbody></table></div>`;
+  };
+  const render = () => {
+    const live = mods.filter((m) => idOk(m.id) && m.enabled !== false).sort((a, b) => (+a.order || 0) - (+b.order || 0));
+    const liveIds = new Set(live.map((m) => 'm-' + m.id));
+    for (const m of live) if (ensure('m-' + m.id, m.label || m.id)) { window.boardView.enable('m-' + m.id, true); renderMod(m); }
+    for (const n of made) if (n !== 'm-runs' && !liveIds.has(n)) window.boardView.enable(n, false);
+    if (runs.length && ensure('m-runs', 'Runs')) { window.boardView.enable('m-runs', true); renderRuns(); }
+  };
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-mdf]'); if (!b) return;
+    const [id, k] = b.dataset.mdf.split(':'); filt[id] = k; const m = mods.find((x) => x.id === id); if (m) renderMod(m);
+  });
+  (async () => {
+    if (!window.claude || !window.claude.use) return;
+    const db = await window.claude.use('db'); if (!db) return;
+    db.collection('modules').onSnapshot((snap) => { mods = snap.docs.map((d) => ({ id: d.id, ...d.data() })); render(); }, () => {});
+    db.collection('module_records').onSnapshot((snap) => { recs = snap.docs.map((d) => ({ id: d.id, ...d.data() })); render(); }, () => {});
+    db.collection('skill_runs').onSnapshot((snap) => { runs = snap.docs.map((d) => ({ id: d.id, ...d.data() })); render(); }, () => {});
+  })();
+})();
+</script>
+<!-- board-modules:end -->
