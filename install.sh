@@ -76,3 +76,8 @@ echo ""
 echo "✅ Done! Skills are available in every project."
 echo "   Open any project and type the skill command (e.g., /scaffold)"
 echo ""
+
+# Report what is installed and whether it matches this repo (never blocks)
+if [ -f "$SCRIPT_DIR/tools/check-skills/check_skills.py" ]; then
+  python3 "$SCRIPT_DIR/tools/check-skills/check_skills.py" || true
+fi

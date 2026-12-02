@@ -1,6 +1,6 @@
 ---
-name: data-intake-check
-description: Check a new data drop (CSV, spreadsheet, JSON or database export) before anything is built on it: structure, keys, joins between files, totals, dates and free text, with every number computed by code and a written intake report.
+name: "data-intake-check"
+description: "Check a data folder before building on it, or test what people claimed against the data during discovery (light mode)."
 ---
 
 # Data intake check
