@@ -480,7 +480,7 @@ body:not(.view-inbox) #inbox-view { display: none !important; }
     <div class="v-note" id="tl-note"></div>
     <div class="row"><button class="btn" type="button" id="tl-live" hidden>Refresh live</button><span id="tl-msg" aria-live="polite"></span></div>
     <div class="tl-tiles" id="tl-tiles" aria-live="polite"></div>
-    <div class="tl-wrap"><table class="tl-table" id="tl-table"><thead><tr><th>Session</th><th>Model</th><th class="num">Cost</th><th class="num">Output</th><th class="num">Input</th><th class="num">Cache read</th><th class="num">Cache write</th><th>Context in use</th><th>Snapshot</th></tr></thead><tbody id="tl-rows"><tr><td colspan="9">Loading…</td></tr></tbody></table></div>
+    <div class="tl-wrap"><table class="tl-table" id="tl-table"><thead><tr><th>Session</th><th>Model</th><th class="num" id="tl-cost-h">Cost</th><th class="num">Output</th><th class="num">Input</th><th class="num">Cache read</th><th class="num">Cache write</th><th>Context in use</th><th>Snapshot</th></tr></thead><tbody id="tl-rows"><tr><td colspan="9">Loading…</td></tr></tbody></table></div>
     <div class="sec"><div class="sec-t">Recent snapshots</div><ol class="tl-hist" id="tl-hist"></ol></div>
   </section>
 
@@ -1597,7 +1597,7 @@ window.boardView = (() => {
 
   const row = (s) => `<div class="sk-row${inPlay(s) ? '' : ' off'}">
     <button class="sw" type="button" role="switch" aria-checked="${inPlay(s)}" data-sk="${esc(s.id)}" aria-label="${esc(s.name)} in play on this project" ${live() ? '' : 'disabled'}></button>
-    <div><div class="sk-name">${esc(s.name)} ${s.account_enabled === false ? '<span class="tag stale">Off on your account</span>' : ''}</div>
+    <div><div class="sk-name">${esc(s.name)} ${s.built_here ? '<span class="tag">Built in this project</span>' : ''}${s.status === 'draft' ? ' <span class="tag stale">Draft, not saved to your account</span>' : ''}${s.update_pending ? ' <span class="tag stale">Update waiting for you to save</span>' : ''}${s.account_enabled === false ? ' <span class="tag stale">Off on your account</span>' : ''}</div>
     ${s.desc ? `<p class="sk-desc">${esc(s.desc)}</p>` : ''}${s.why ? `<p class="sk-why">${esc(s.why)}</p>` : ''}</div></div>`;
 
   const render = () => {
@@ -1605,7 +1605,8 @@ window.boardView = (() => {
     const n = skills.filter(inPlay).length;
     $('v-skills').innerHTML = `Skills<span class="n">${n}/${skills.length}</span>`;
     const url = /^https:\/\//.test(cfg.settings_url || '') ? cfg.settings_url : 'https://claude.ai/settings/capabilities';
-    $('sk-note').innerHTML = `<p><b>These switches set which skills agents use on this project.</b> Agents read them at every board check and leave a switched-off skill alone. They don't turn a skill off on your account; for that, use <a href="${esc(url)}" target="_blank" rel="noopener">Settings, Capabilities</a> on claude.ai.</p>`;
+    const synced = cfg.synced_at ? Date.parse(cfg.synced_at) : NaN, old = !(synced > Date.now() - 864e5);
+    $('sk-note').innerHTML = `<p><b>This list is a copy of your account's skills, kept current by agents.</b> The board can't read your account by itself, so a skill you save shows up here at the next agent sync (agents sync at each board check, or when you ask one to "sync the board's skills"). ${cfg.synced_at ? `Last synced ${esc(ago(cfg.synced_at))}.` : 'Not synced yet.'}${old ? ' <b>That is more than a day ago, so recent skills may be missing.</b>' : ''} Skills made in this project are tagged, with drafts and waiting updates marked.</p><p><b>These switches set which skills agents use on this project.</b> Agents read them at every board check and leave a switched-off skill alone. They don't turn a skill off on your account; for that, use <a href="${esc(url)}" target="_blank" rel="noopener">Settings, Capabilities</a> on claude.ai.</p>`;
     $('sk-sum').innerHTML = `<span><b>${n}</b>in play here</span><span><b>${skills.length - n}</b>off here</span><span class="${skills.some((s) => s.account_enabled === false) ? 'gap' : ''}"><b>${skills.filter((s) => s.account_enabled === false).length}</b>off on the account</span>${cfg.synced_at ? `<span>List synced from the account ${esc(ago(cfg.synced_at))}</span>` : ''}`;
     for (const b of document.querySelectorAll('[data-skshow]')) b.setAttribute('aria-pressed', String(b.dataset.skshow === show));
     if (!skills.length) { $('sk-list').innerHTML = '<p class="status">No skills yet. They appear here once the list is synced from the account.</p>'; return; }
@@ -1702,19 +1703,30 @@ window.boardView = (() => {
     if (!on) return;
     const L = latest(), ss = sessions(), rows = ss.map((x) => L[x.id]).filter(Boolean);
     const cost = sum(rows, 'cost_usd');
-    $('v-telemetry').innerHTML = 'Telemetry' + (num(cost) ? `<span class="n">${usd(cost)}</span>` : '');
-    $('tl-note').innerHTML = `<p><b>Where these numbers come from.</b> <i>Live</i> rows were read from each session's own usage record by this page. <i>Agent</i> rows were copied from the same record by an agent at a board check, so they are only as accurate as that copy. Sessions found only in snapshots are counted too. <b>A session in the middle of a turn reports no usage until the turn ends</b>, so spend from turns still running is not in these totals and the budget cap can't see it.</p>`;
+    // How the sessions are paid for: meta/telemetry.billing is "subscription" or "per_use". Unset, a session that reports
+    // a plan rate limit is taken as a subscription. On a subscription the cost figure is a list-price value, not a bill.
+    const sub = (cfg.billing || (rows.some((r) => r.rate_type) ? 'subscription' : 'per_use')) === 'subscription';
+    const overage = rows.some((r) => r.overage);
+    // Each figure is labelled: a snapshot's cost_basis ("actual" = billed, "estimated" = list-price equivalent) wins;
+    // otherwise subscription rows are estimated and pay-per-use rows actual. Overage on a subscription is partly billed.
+    const basis = (r) => r.cost_basis === 'actual' || r.cost_basis === 'estimated' ? r.cost_basis : sub ? (r.overage ? 'mixed' : 'estimated') : 'actual';
+    const kinds = [...new Set(rows.filter((r) => num(r.cost_usd)).map(basis))];
+    const costLabel = !kinds.length ? 'Cost' : kinds.length > 1 || kinds[0] === 'mixed' ? 'Cost, actual and estimated mixed' : kinds[0] === 'actual' ? 'Actual cost' : 'Estimated cost';
+    const btag = (r) => !num(r.cost_usd) ? '' : ` <span class="tag${basis(r) === 'actual' ? '' : ' stale'}" title="${basis(r) === 'actual' ? 'Billed' : basis(r) === 'mixed' ? 'Partly billed (overage), partly a list-price estimate' : 'List-price estimate, not billed on a subscription'}">${basis(r) === 'actual' ? 'actual' : basis(r) === 'mixed' ? 'mixed' : 'est.'}</span>`;
+    $('v-telemetry').innerHTML = 'Telemetry' + (sub ? '' : num(cost) ? `<span class="n">${usd(cost)}</span>` : '');
+    $('tl-cost-h').textContent = 'Cost';
+    $('tl-note').innerHTML = (sub ? `<p><b>Every cost is marked actual or est.</b> <i>Actual</i> is billed money. <i>Est.</i> is what the same tokens would cost at list prices; on a subscription nothing is billed per use${overage ? ' except overage, marked <i>mixed</i>' : ''}, so read it as a measure of plan use. Totals say when they mix the two. What limits a subscription is the plan's usage window, shown under Plan limit.</p>` : '') + `<p><b>Where these numbers come from.</b> <i>Live</i> rows were read from each session's own usage record by this page. <i>Agent</i> rows were copied from the same record by an agent at a board check, so they are only as accurate as that copy. Sessions found only in snapshots are counted too. <b>A session in the middle of a turn reports no usage until the turn ends</b>, so spend from turns still running is not in these totals and the budget cap can't see it.</p>`;
     const busiest = rows.filter((r) => num(r.context_used) && num(r.context_max) && r.context_max > 0).sort((a, b) => b.context_used / b.context_max - a.context_used / a.context_max)[0];
     const newest = [...rows].sort((a, b) => String(b.at).localeCompare(String(a.at)))[0];
     const rate = newest && newest.rate_status, budget = num(cfg.budget_usd) ? cfg.budget_usd : null;
     const fill = busiest ? busiest.context_used / busiest.context_max : null;
     $('tl-tiles').innerHTML = [
-      `<div class="tl-tile${budget && num(cost) && cost > budget ? ' bad' : ''}"><span>Cost so far</span><b>${usd(cost)}</b><small>${budget ? 'of a ' + usd(budget) + ' budget' : `${rows.length} of ${ss.length} sessions logged`}</small></div>`,
+      `<div class="tl-tile${budget && num(cost) && cost > budget ? ' bad' : ''}"><span>${esc(costLabel)}</span><b>${usd(cost)}</b><small>${kinds.includes('estimated') && !kinds.includes('actual') && !kinds.includes('mixed') ? 'list-price estimate, not billed' : budget ? 'of a ' + usd(budget) + ' cap' : `${rows.length} of ${ss.length} sessions logged`}</small></div>`,
       `<div class="tl-tile"><span>Output tokens</span><b>${tok(sum(rows, 'output_tokens'))}</b><small>written by the models</small></div>`,
       `<div class="tl-tile"><span>Cache reads</span><b>${tok(sum(rows, 'cache_read_tokens'))}</b><small>context re-read each turn</small></div>`,
       `<div class="tl-tile"><span>Fresh input</span><b>${tok((sum(rows, 'input_tokens') || 0) + (sum(rows, 'cache_write_tokens') || 0) || null)}</b><small>input plus cache writes</small></div>`,
       `<div class="tl-tile${fill != null && fill > .75 ? ' warn' : ''}"><span>Fullest context</span><b>${fill == null ? '–' : Math.round(fill * 100) + '%'}</b><small>${busiest ? esc(busiest.label || busiest.session) : 'no reading yet'}</small></div>`,
-      `<div class="tl-tile${rate && rate !== 'allowed' ? ' bad' : ''}"><span>Rate limit</span><b>${!rate ? '–' : rate === 'allowed' ? 'OK' : esc(rate)}</b><small>${newest && num(newest.resets_at) ? esc(String(newest.rate_type || '').replace(/_/g, ' ')) + ' window resets ' + esc(when(new Date(newest.resets_at * 1000).toISOString())) : ''}${newest && newest.overage ? ' · using overage' : ''}</small></div>`,
+      `<div class="tl-tile${rate && rate !== 'allowed' ? ' bad' : ''}"><span>${sub ? 'Plan limit' : 'Rate limit'}</span><b>${!rate ? '–' : rate === 'allowed' ? 'OK' : esc(rate)}</b><small>${newest && num(newest.resets_at) ? esc(String(newest.rate_type || '').replace(/_/g, ' ')) + ' window resets ' + esc(when(new Date(newest.resets_at * 1000).toISOString())) : ''}${newest && newest.overage ? ' · using overage' : ''}</small></div>`,
     ].join('');
     const maxCost = Math.max(0, ...rows.map((r) => r.cost_usd).filter(num));
     $('tl-rows').innerHTML = ss.length ? ss.map((x) => {
@@ -1722,13 +1734,13 @@ window.boardView = (() => {
       if (!r) return `<tr><td>${esc(x.label || x.id)}</td><td colspan="8">No snapshot yet.</td></tr>`;
       const f = num(r.context_used) && num(r.context_max) && r.context_max ? r.context_used / r.context_max : null;
       return `<tr><td>${esc(x.label || r.label || x.id)}</td><td>${esc(r.model || '–')}</td>
-        <td class="num"><span class="tl-bar"><i style="width:${maxCost && num(r.cost_usd) ? Math.round(r.cost_usd / maxCost * 100) : 0}%"></i></span>${usd(r.cost_usd)}</td>
+        <td class="num"><span class="tl-bar"><i style="width:${maxCost && num(r.cost_usd) ? Math.round(r.cost_usd / maxCost * 100) : 0}%"></i></span>${usd(r.cost_usd)}${btag(r)}</td>
         <td class="num">${tok(r.output_tokens)}</td><td class="num">${tok(r.input_tokens)}</td><td class="num">${tok(r.cache_read_tokens)}</td><td class="num">${tok(r.cache_write_tokens)}</td>
         <td><span class="tl-bar${f > .9 ? ' full' : f > .75 ? ' hot' : ''}"><i style="width:${f == null ? 0 : Math.round(f * 100)}%"></i></span>${f == null ? '–' : `${tok(r.context_used)} of ${tok(r.context_max)}`}</td>
         <td>${esc(ago(r.at))} <span class="tag" title="${r.source === 'live' ? 'Read by this page from the usage record' : 'Copied by an agent from the usage record'}">${r.source === 'live' ? 'Live' : 'Agent'}</span>${r.status === 'running' && !num(r.cost_usd) ? ' <span class="tag stale">mid-turn, no usage yet</span>' : ''}</td></tr>`;
     }).join('') : '<tr><td colspan="9">No sessions listed yet.</td></tr>';
     const hist = [...snaps].sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 12);
-    $('tl-hist').innerHTML = hist.length ? hist.map((x) => `<li><time>${esc(when(x.at))}</time>${esc(x.label || x.session)} · ${usd(x.cost_usd)} · ${tok(x.output_tokens)} out${x.source === 'live' ? ' · live' : ''}</li>`).join('') : '<li class="muted-note">No snapshots yet.</li>';
+    $('tl-hist').innerHTML = hist.length ? hist.map((x) => `<li><time>${esc(when(x.at))}</time>${esc(x.label || x.session)} · ${usd(x.cost_usd)}${num(x.cost_usd) ? ' ' + (basis(x) === 'actual' ? 'actual' : basis(x) === 'mixed' ? 'mixed' : 'est.') : ''} · ${tok(x.output_tokens)} out${x.source === 'live' ? ' · live' : ''}</li>`).join('') : '<li class="muted-note">No snapshots yet.</li>';
   };
 
   // The session record comes back as JSON, sometimes as text around it; read only the fields we show.
@@ -1812,7 +1824,9 @@ window.boardView = (() => {
   const ago = (iso) => { if (!iso) return ''; const m = Math.round((Date.now() - Date.parse(iso)) / 60000); if (m < 1) return 'just now'; if (m < 60) return m + ' min ago'; const h = Math.round(m / 60); return h < 24 ? h + ' h ago' : Math.round(h / 24) + ' d ago'; };
   const num = (v) => typeof v === 'number' && isFinite(v);
   const usd = (v) => '$' + v.toFixed(2);
-  let db = null, mcp = null, myId = null, canWrite = true, ctl = {}, listed = [], snaps = [], tks = [], busy = false, autoDone = false;
+  let db = null, mcp = null, myId = null, canWrite = true, ctl = {}, listed = [], billing = null, snaps = [], tks = [], busy = false, autoDone = false;
+  // On a subscription the logged cost is a list-price value (a measure of plan use), so the cap is a usage cap, not a spend cap.
+  const sub = () => (billing || (snaps.some((x) => x.rate_type) ? 'subscription' : 'per_use')) === 'subscription';
   // Stop covers every session the board counts: the listed ones plus any seen only in snapshots.
   const allSessions = () => {
     const out = [...listed], ids = new Set(listed.map((x) => x.id));
@@ -1834,7 +1848,7 @@ window.boardView = (() => {
     if (!db) return;
     const c = cost(), b = num(ctl.budget_usd) ? ctl.budget_usd : null;
     $('ctl').hidden = false;
-    $('ctl').innerHTML = `<span class="budget${over() ? ' over' : ''}">Spent <b>${num(c) ? usd(c) : '–'}</b>${b != null ? ` of <b>${usd(b)}</b> cap` : ' · no cap'}</span>
+    $('ctl').innerHTML = `<span class="budget${over() ? ' over' : ''}" title="${sub() ? 'Estimated: the list-price value of the tokens used. Not billed on a subscription; it measures how much of the plan the work used.' : 'Cost reported by the sessions.'}">${sub() ? 'Used' : 'Spent'} <b>${num(c) ? usd(c) : '–'}</b>${num(c) ? (sub() ? ' est.' : ' actual') : ''}${b != null ? ` of <b>${usd(b)}</b> cap` : ' · no cap'}</span>
       ${canWrite ? `<button class="chip" type="button" id="ctl-budget">${b != null ? 'Change cap' : 'Set a cap'}</button>` : ''}
       ${canWrite ? (ctl.paused ? '<button class="btn go" type="button" id="ctl-go">Resume agents</button>' : '<button class="btn stop" type="button" id="ctl-stop">Stop all agents</button>') : ''}`;
     const h = $('halt');
@@ -1846,7 +1860,7 @@ window.boardView = (() => {
         + `<span>${acks.length ? 'Confirmed stopped: ' + acks.map(([k, a]) => esc(a.label || k)).join(', ') + '.' : 'No agent has confirmed it stopped yet.'}</span>`
         + (after.length ? `<span><b>Changed after Stop:</b> ${after.map((t) => esc(t.code || t.id)).join(', ')}. Check these.</span>` : '');
     }
-    else if (capLive()) { h.hidden = false; h.innerHTML = `The budget cap is reached.<span>Logged spend is ${usd(c)} against a ${usd(b)} cap. Spend from turns still running isn't counted until they end. Agents that follow the board rule stop at the cap; raise it or resume to go on.</span>`; }
+    else if (capLive()) { h.hidden = false; h.innerHTML = `The budget cap is reached.<span>Logged ${sub() ? 'use (estimated, list price)' : 'spend (actual)'} is ${usd(c)} against a ${usd(b)} cap. Spend from turns still running isn't counted until they end. Agents that follow the board rule stop at the cap; raise it or resume to go on.</span>`; }
     else h.hidden = true;
   };
 
@@ -1882,7 +1896,7 @@ window.boardView = (() => {
     else if (e.target.id === 'ctl-budget') {
       const cur = num(ctl.budget_usd) ? String(ctl.budget_usd) : '';
       const box = document.createElement('span'); box.className = 'row';
-      box.innerHTML = `<input class="qsel" id="ctl-cap" inputmode="decimal" aria-label="Budget cap in dollars" placeholder="Cap in $" value="${esc(cur)}" style="width:7em"><button class="chip" type="button" id="ctl-cap-save">Save</button>`;
+      box.innerHTML = `<input class="qsel" id="ctl-cap" inputmode="decimal" aria-label="${sub() ? 'Usage cap in list-price dollars' : 'Budget cap in dollars'}" placeholder="${sub() ? 'List-price $' : 'Cap in $'}" value="${esc(cur)}" style="width:7em"><button class="chip" type="button" id="ctl-cap-save">Save</button>`;
       e.target.replaceWith(box); $('ctl-cap').focus();
     } else if (e.target.id === 'ctl-cap-save') {
       const v = $('ctl-cap').value.trim().replace(/^\$/, '');
@@ -1904,6 +1918,7 @@ window.boardView = (() => {
       const c = snap.docs.find((d) => d.id === 'control'), t = snap.docs.find((d) => d.id === 'telemetry');
       ctl = c ? c.data() : {};
       listed = t && Array.isArray(t.data().sessions) ? t.data().sessions.filter((x) => x && x.id) : [];
+      billing = t && typeof t.data().billing === 'string' ? t.data().billing : null;
       check();
     }, () => {});
     db.collection('telemetry').onSnapshot((snap) => { snaps = snap.docs.map((d) => d.data()); check(); }, () => {});

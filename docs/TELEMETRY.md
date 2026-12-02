@@ -13,7 +13,7 @@ At the end of every use of a skill, append **one JSON line** to `.skill-runs/run
  "started_at": "2026-12-02T16:30:00Z", "ended_at": "2026-12-02T16:34:12Z",
  "actor": "agent", "model": "<exact model id or null>", "session": "<session id or null>",
  "tokens": {"input": null, "output": null, "cache_read": null, "cache_write": null, "source": "none"},
- "cost_usd": null,
+ "cost_usd": null, "cost_basis": null,
  "outcome": "ok", "summary": "212 items checked, 4 blocked",
  "gates": [{"name": "ids-exist", "result": "pass", "checked": 212, "failed": 0}],
  "handoffs": [{"item": "<id>", "reason": "<one line>"}],
@@ -31,7 +31,8 @@ At the end of every use of a skill, append **one JSON line** to `.skill-runs/run
 
 - **Real every time:** skill name, start and end time, outcome, gate counts, handoffs, output paths. These come from the run itself.
 - **Real only when the runner exposes it:** model id, session id, tokens and cost. Most runners report usage per session, not per skill. Where the session's usage can be read (for example a `get_session`-style tool), read it at start and end and record the difference with `"source": "session-delta"`; that difference includes anything else the session did in that window, so say so. Where a model is called through an API or CLI that returns usage, record those numbers with `"source": "api"`.
-- **Never:** estimate, round or fill a token count or cost. Unknown is `null` with `"source": "none"`.
+- **Actual or estimated cost.** Every non-null `cost_usd` carries `cost_basis`: `"actual"` only when it is what was really billed (pay-as-you-go API usage or an invoice), `"estimated"` when it is a list-price figure for usage on a subscription plan, which is what most session usage records show there. Anything that shows costs keeps the label next to the number, and a total that mixes the two says so.
+- **Never:** invent, round or fill a token count or cost. A runner-reported list-price figure is allowed when labelled `"estimated"`; a figure you worked out yourself is not. Unknown is `null` with `"source": "none"` and `cost_basis: null`.
 
 ## With a dev board
 

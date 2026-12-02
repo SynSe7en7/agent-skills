@@ -185,8 +185,15 @@ def cap_mode(cfg, led, ctl):
     lim = cfg.get("limits") or {}
     measurable = [f"{k}={v}" for k, v in lim.items() if v]
     _, unpriced = spend(led)
+    seen = [n for n, r in cfg.get("roles", {}).items()
+            if r.get("billing") != "subscription" and ((r.get("usage") or {}).get("cost") or
+                                                        (r.get("model") in (cfg.get("prices") or {})))]
+    blind = [n for n in cfg.get("roles", {}) if n not in seen and cfg["roles"][n].get("billing") != "subscription"]
     if ctl.get("budget_usd") is None:
         dollars = "no dollar cap"
+    elif blind:
+        dollars = (f"dollar cap {ctl['budget_usd']} sees only: {', '.join(seen) or 'no role'}; "
+                   f"blind to: {', '.join(blind)} (no cost or price)")
     elif unpriced:
         dollars = f"dollar cap {ctl['budget_usd']} counts priced calls only ({unpriced} unpriced so far)"
     else:
@@ -270,6 +277,7 @@ def cmd_plan(s, a):
     if errs:
         print("plan refused:\n  " + "\n  ".join(errs))
         sys.exit(2)
+    led["plan_sha"] = sha(a.file)
     led.update(goal=plan["goal"], ux_spec=plan.get("ux_spec"), milestones=plan["milestones"],
                boundaries=plan.get("boundaries", []))
     led["tickets"] = []
@@ -295,7 +303,7 @@ def cmd_plan_review(s, a):
     r = json.load(open(a.report)) if a.report.endswith(".json") else None
     blockers = a.blockers if a.blockers is not None else (
         sum(1 for f in (r or {}).get("findings", []) if f.get("severity") in ("blocker", "critical", "Critical") and f.get("status", "open") == "open"))
-    rounds.append({"n": len(rounds) + 1, "report": a.report, "reviewer_model": a.reviewer_model,
+    rounds.append({"n": len(rounds) + 1, "plan_sha": led.get("plan_sha"), "report": a.report, "reviewer_model": a.reviewer_model,
                    "author_model": a.author_model, "blockers": blockers, "at": now()})
     s.save(led, {"type": "plan-review", "round": len(rounds), "blockers": blockers})
     if blockers == 0:
@@ -313,8 +321,15 @@ def cmd_signoff(s, a):
         raise Refused("the plan needs at least one adversarial review round (`plan-review`) before sign-off")
     if rounds[-1]["blockers"] and len(rounds) < cfg.get("max_plan_reviews", 3):
         raise Refused(f"the last review left {rounds[-1]['blockers']} blocker(s); revise and review again first")
+    unreviewed = rounds[-1].get("plan_sha") != led.get("plan_sha")
+    if unreviewed and len(rounds) < cfg.get("max_plan_reviews", 3):
+        raise Refused("the plan changed after its last review; review the revised plan first")
     led.update(signoff={"by": a.person, "where": a.where, "at": now(),
-                        "open_blockers_accepted": rounds[-1]["blockers"]}, phase="build")
+                        "open_blockers_accepted": rounds[-1]["blockers"],
+                        "unreviewed_plan_changes": unreviewed}, phase="build")
+    if unreviewed or rounds[-1]["blockers"]:
+        print(f"note: signed with {rounds[-1]['blockers']} open blocker(s)"
+              + (" and plan changes no reviewer has seen" if unreviewed else "") + "; both are in the ledger")
     s.save(led, {"type": "signoff", "by": a.person, "where": a.where})
     print("plan signed off; the build may run unattended inside the limits")
 
@@ -390,14 +405,16 @@ def cmd_call(s, a):
     quota = tokens.pop("quota_remaining", None) if tokens else None
     billing = role.get("billing", "per_use")
     source = "runner" if cost is not None else None
+    list_cost = None
     if billing == "subscription":
+        list_cost = cost  # some CLIs print a list-price figure even on a flat plan; kept for information only
         cost, source = None, "subscription (no per-call dollars; quota and time limits apply)"
     elif cost is None and tokens:
         cost = price(tokens, (cfg.get("prices") or {}).get(role.get("model") or ""))
         source = "tokens x user price table" if cost is not None else "tokens only, no price"
     rec = {"ticket": a.ticket, "role": a.role, "model": role.get("model"), "agent": a.agent, "started_at": started,
            "seconds": round(time.time() - t0, 1), "outcome": outcome, "cost_usd": cost, "tokens": tokens or None,
-           "usage_source": source or "none", "billing": billing, "quota_remaining": quota}
+           "usage_source": source or "none", "billing": billing, "quota_remaining": quota, "list_price_usd": list_cost}
     led = s.ledger()
     led["calls"].append(rec)
     s.save(led, dict(type="call", ticket=a.ticket, role=a.role, outcome=outcome))
@@ -705,10 +722,18 @@ def cmd_finish(s, a):
     open_h = [h for h in led["handoffs"] if h["status"] == "open"]
     last_qa = led["qa_rounds"][-1]["results"] if led["qa_rounds"] else []
     spent, unknown = spend(led)
+    by_model = {}
+    for c in led["calls"]:
+        m = by_model.setdefault(c.get("model") or c["role"], {"calls": 0, "seconds": 0})
+        m["calls"] += 1
+        m["seconds"] = round(m["seconds"] + (c.get("seconds") or 0), 1)
+        for k, v in (c.get("tokens") or {}).items():
+            m[k] = m.get(k, 0) + v
     rec = {"skill": "build-conductor", "skill_version": "2026-12-02", "run_id": f"build-conductor-{now()}",
            "started_at": ev[0]["at"] if ev else None, "ended_at": now(), "actor": a.actor,
            "model": a.model, "session": a.session,
-           "tokens": {"input": None, "output": None, "cache_read": None, "cache_write": None, "source": "none"},
+           "tokens": {"by_model": by_model, "source": "runner-reported per call; vendors count cache differently, do not sum across models"} if by_model
+                     else {"input": None, "output": None, "cache_read": None, "cache_write": None, "source": "none"},
            "cost_usd": spent if led["calls"] and not unknown else None,
            "outcome": "aborted" if ctl["paused"] else "handed_off" if open_h else "ok" if len(done) == len(led["tickets"]) else "blocked",
            "summary": f"{len(done)}/{len(led['tickets'])} tickets done, {len(led['qa_rounds'])} QA rounds, "
