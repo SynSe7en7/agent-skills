@@ -112,7 +112,7 @@ Owner: | Prep: | 0-15 / 15-60 / 60-80 / 80-90 min: | Output at the end:
 ## Evidence and message rules
 
 - **Data shows a pattern; the owner confirms the cause.** Never write "rules out", "confirms" or "proves" about a cause until the person who runs the process has said so. Write "the data is consistent with X; ask <owner> to confirm".
-- **Fuzzy matches need their rule beside them.** A count built on fuzzy or name-based matching goes to the problem owner only with its match rule and the exact-match count beside it ("2 on exact match, up to 43 if the name matches are right"). If you can't give both, don't give the number.
+- **Fuzzy matches need their rule beside them.** A count built on fuzzy or name-based matching goes to the problem owner only with its match rule and the exact-match count beside it ("2 on exact match, up to 43 if the fuzzy matches are right"). If you can't give both, don't give the number.
 - **Lock each metric's definition.** When you first compute a headline metric, write its definition in one line (numerator, denominator, date range, filters) and reuse that exact definition for the rest of the run and in the hand-off file.
 - **Plain words to the people you are helping.** In anything addressed to the problem owner or their people (a message, questions to paste): no column names, file names, backticks or code; at most 3 questions, one ask each; at most 2 rounded numbers per question. Keep everything else in your own working notes.
 - **[Said] means they said it.** Use `[Said: <name>]` only for words that person used. A step you propose that they have not agreed is `[Proposed]`, even if it is close to something they said.

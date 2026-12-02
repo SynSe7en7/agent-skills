@@ -12,7 +12,7 @@ holds the few lines that must not be crossed, and records what happened:
     * QA runs the milestone gates and turns every failure into a fix ticket.
   Edges where a person decides
     * tickets with an outside effect, or that can't be undone, need a recorded approval
-      (`outside_effect: true` in the plan; older plans' `customer_facing` means the same).
+      (`outside_effect: true` in the plan; an older field name for it is also accepted).
     * scope changes, a done-test failing N times, a QA round failing twice.
 
 Everything else (who works on what, order, choices that can be undone) is the

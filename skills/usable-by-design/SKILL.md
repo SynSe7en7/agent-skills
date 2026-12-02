@@ -32,14 +32,14 @@ Questions worth asking (pick the ones the inputs don't answer):
 1. Who opens this, how often, and what were they doing just before?
 2. What do they do today instead, and in what tool? (Their words for things come from here.)
 3. What decision or action should they leave with, and what happens if they get it wrong?
-4. What device and setting: desk, phone, on the move, shared screen, gloves on?
+4. What device and setting: desk, phone, on the move, shared screen, hands busy?
 
 ### Work out
 
 1. **The user and the job, in their words.** One or two sentences: "<role> opens this when <trigger> to <job>, and is done when <outcome>." Note the skill level to assume. Default: busy, not technical, first time, no training, will not read instructions.
 2. **Where it should live.** The best interface may not be a new app: an email, a row in a sheet they already use, a message in their chat tool, a printout, a link inside an existing system. Pick the place with the least new habit to form. If a new screen is still right, say why.
 3. **The ten-second moment.** The one screen or message that must be understood at a glance: what it is, what needs attention, what to do first. Everything else is secondary.
-4. **The words.** A short glossary: the user's term for each thing, and the internal or technical term it replaces. No jargon, codes or internal ids on the primary screen, unless they are the users' own working words (an asset tag a technician reads off the machine stays).
+4. **The words.** A short glossary: the user's term for each thing, and the internal or technical term it replaces. No jargon, codes or internal ids on the primary screen, unless they are the users' own working words (a code the users say out loud every day stays).
 5. **The states that matter.** For the main screen: first use / empty, loading, normal, error, partial or stale data, uncertain (the system isn't sure), and needs a person. For each, one line on what the user sees and can do. Uncertain and needs-a-person states are where trust is won or lost; never show a guess as a fact.
 6. **Trust.** Every number and verdict on screen can say where it came from in one step (a source, a date, a "why"). Anything the system decided gets a way to disagree or hand it to a person.
 7. **Reach.** Who is excluded if this is mouse-only, desktop-only, colour-only, or English-only? Keep what the audience needs (often: keyboard, phone width, readable contrast, plain language); drop what it doesn't.
