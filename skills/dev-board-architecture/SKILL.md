@@ -27,18 +27,19 @@ Say this plainly to the user whenever the view is set up. Never present a conven
 | Map, drags, links, labels, directions | Saved to the board's database and pushed to every open view | Live |
 | Status and run results | Shown the moment an agent writes them, but only as fresh as the last write. Each shows its time and author, and goes amber after `stale_hours`. | Live display of reported data, never a running feed |
 | Agent acting on a direction | The agent reads open directions at its next board check (the dev-board working rule) | Convention |
-| "Send now" on a direction | The page messages a named agent session through the remote-sessions connector, as the viewer | Optional. It works only when set up, the viewer has that connector with a send tool, and they allow it. It is unverified until first used. If it fails, the direction stays saved for the next check, and the page says so. |
+| "Send now" on a direction | The page sends the direction as a page comment to the agent session that published the board or watches it, which wakes that session. If comments can't send, it falls back to messaging a named session through the remote-sessions connector. | Works once set up. Needs the `comments` capability, a viewer who can edit the board, and a one-time Allow when the page first asks to message the session. If no session is watching, or the viewer declines, the direction stays saved for the next check, and the page says so. The connector fallback did not load inside board pages in testing, so treat it as unverified. |
 | "Run now" on a system | The page starts a named scheduled task through the same connector | Optional, same conditions |
 | Updating an agent | A direction becomes a code or prompt change in the repo, usually a PR. The node's history and `version` record it. | Convention. The board never edits running agents directly. |
 | Settings changed on the board | Saved as a pending change. It changes nothing until an agent applies it to the workflow file. | Pending, then Applied, then Live only once a run reports that config version and nothing later superseded it (see Settings) |
-| "Send to agent to apply now" | Messages the named agent session with the pending changes, as the viewer | Optional and unverified until first used, like Send now |
+| "Send to agent to apply now" | Sends the pending changes the same way as Send now: a page comment first, the connector as fallback | Same conditions as Send now |
 
 ## Adding the view to a board
 
 1. **Find the board.** Get its URL from the user, the repo's agent instructions file (CLAUDE.md, AGENTS.md or its equivalent), or project memory. Read it with the Artifact tool (`action: "read"`). Note the capabilities the read reports as stored.
 2. **Get the module.** Use the module template the user or the project names (an artifact URL, or `tools/dev-board/arch-module.html` in a repo). If none is named, read the default module template https://claude.ai/artifact/B6KWcewEWd6DFQiZfQyoV3 with the Artifact tool. If it can't be read (for example, it belongs to another account), ask the user for a copy; never rebuild the module from memory. Take everything from `<!-- arch-viewer:start` through `<!-- arch-viewer:end -->`, both markers included. A copy may also be kept in the repo at `tools/dev-board/arch-module.html`.
 3. **Splice.** In the board's page source (`tools/dev-board/index.html` in a repo, or the saved read), replace any existing block between the two markers. If there is none, append the block after the page's last `</script>`. Change nothing else in the page.
-4. **Republish to the same URL.** Pass `capabilities` as the full set the board already had (for example `db`, `user` with `scopes: ["profile"]`, plus `assets` and `comments` if present). A non-empty `capabilities` replaces the stored set, so restate every existing entry. Add `mcp` only if the user wants Send now or Run now: `{"mcp": {"servers": [{"server": <the module's LIVE_SERVER value>, "tools": ["send_message", "fire_trigger"]}]}}`, listing only the tools that will be used.
+4. **Republish to the same URL.** Pass `capabilities` as the full set the board already had (for example `db`, `user` with `scopes: ["profile"]`, plus `assets` if present), and add `comments: {}`, which Send now needs. A non-empty `capabilities` replaces the stored set, so restate every existing entry. Add `mcp` only if the user wants Run now or the connector fallback for Send now: `{"mcp": {"servers": [{"server": <the module's LIVE_SERVER value>, "tools": ["send_message", "fire_trigger"]}]}}`, listing only the tools that will be used.
+   The session that publishes the board, or one that watches it, is the one Send now wakes. Tell the user which session that is, and that the first Send asks them once to allow the page to message it.
 5. **Seed** in one ArtifactData `batch`: `meta/architecture`, then one doc per node and per link (shapes below). Fill them from the repo and the conversation. Map what exists and what is planned, and mark planned nodes in `does`.
 6. **Verify once.** List `nodes` and `edges` with ArtifactData and check the counts match the seed. Then tell the user what is live and what works by convention, using the table above.
 7. **Write the rule down.** Add the architecture working rule (below) next to the dev-board rule in the repo's agent instructions file. In a repo, commit the page source and open a PR.
@@ -99,6 +100,7 @@ The dev-board rule (check the board before and after every dev effort) also cove
 - **Doing it:** a direction that changes an agent (its prompt, model, rules, thresholds or code) is a code change. Make it in the repo, normally as a PR. A direction too big for the current task becomes a ticket, with the node's id in the ticket's links and the ticket id in the node's `tickets`.
 - **After work:** set each direction to `done` or `declined` with a one-line `answer` (including the PR or ticket), and set `answered_at`. Add a history line, bump `version` when behaviour changed, and update `where`, `spec`, `does` and the links if the change altered them. Never edit or delete a direction's `text`.
 - **Keep the map true.** Add nodes and links when the code gains steps, and remove them when it loses them. Put the node ID in a comment at the top of the code that implements it (`// Node ING-03: record parsing`), so code and map can be matched both ways. At each board check, look for drift: nodes whose `where` no longer exists, and pipeline steps in the code with no node.
+- **A direction or change list that arrives as a page comment** is handled the same way, straight away: act on it, update the node or the change docs on the board, then reply in the comment's thread with a one-line answer and resolve the thread.
 - Write with `if_version` pinned, re-read on a refused write, and never overwrite a move, label or direction the user made. `update` merges top-level fields, so send `directions` and `history` as whole arrays.
 
 ## Settings: board edits that change the running system
@@ -132,12 +134,13 @@ When a system's behaviour is driven by a workflow config file in the repo (one J
 
 ## Changing the module
 
-Edit the module between its markers, then test it in a browser before republishing. Use a page made of the board template with the module appended, and a mock `window.claude` whose `use()` returns an in-memory `db` (with `collection().onSnapshot`, `doc().set/update/delete`), a `user`, and an `mcp` stub that records calls. Check:
+Edit the module between its markers, then test it in a browser before republishing. Prefix every class the module adds with `xa-`, so it never picks up the board's own styles (a shared `.sw` class once overlapped the "Node is switched on" label). Use a page made of the board template with the module appended, and a mock `window.claude` whose `use()` returns an in-memory `db` (with `collection().onSnapshot`, `doc().set/update/delete`), a `user`, a `comments` stub (`canSendToClaude`, `anchorFor`, `sendToClaude`) and an `mcp` stub, both recording calls. Check:
 
 - the tab shows only when enabled, and `#architecture` opens it;
 - other tabs hide the view;
 - a node drag saves `x` and `y`, and a link drag creates an edge and opens its sheet;
-- saving a direction, with and without Send now;
+- saving a direction, with and without Send now, and that Send goes by comment first and falls back to the connector only when comments can't send;
+- that saving the same setting value twice leaves one pending change, not two, and that the Send to agent button shows whenever changes are pending;
 - add and remove a node, and that IDs don't repeat;
 - the run picker, Run now, and a ticket link opening the ticket;
 - that the flow dots move along every link, skip links whose sender failed, hide with the Flow button, and hide under reduced motion;
