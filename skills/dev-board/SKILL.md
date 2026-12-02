@@ -144,7 +144,7 @@ Collection `tickets`. The doc id is the lowercase prefix plus a number (`me-12`)
 | `claim` | Optional. `{by, session, at, heartbeat_at}` if an agent wants to mark live work; most boards rely on `activity_at` instead |
 | `activity_at` | Set by the sweep from commits, PR events and board writes tied to the ticket |
 | `proof` | `[{label, url}]` or `{text}`: what shows the work happened (merged PR, link, test, run id). Mostly filled by the sweep. A Released ticket without it shows a flag; nothing blocks the move. |
-| `done_test` | Optional. One line: the test or check that proves the ticket is done |
+| `done_test` | Optional. One line: the test or check that proves the ticket is done. The card shows it as "Done when". |
 | `role` | Optional. Which agent or model role builds it |
 | `gates` | Optional. `[{name, result, reason, run_id, at}]`, `result` is `pass`, `fail` or `skipped`: the quality gates the work went through. The page doesn't show these on the card yet; the sweep reads them. |
 | `assets` | Ids of linked assets, when the Assets view is on |
